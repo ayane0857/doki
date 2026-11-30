@@ -10,6 +10,6 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()]
   },
-
+  site: 'https://doki.ayane0857.net/',
   integrations: [icon()]
 });
