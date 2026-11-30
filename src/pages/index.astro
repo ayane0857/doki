@@ -1,47 +1,81 @@
 ---
-import { Image } from 'astro:assets';
+import { Image } from "astro:assets";
 import mockImage from "../assets/images/mock.png";
 import { Icon } from "astro-icon/components";
 import BaseLayout from "../layouts/BaseLayout.astro";
 ---
 
-<BaseLayout title="Doki | Windows 向けオープンソースアプリ">
-  <main class="mx-auto grid max-w-7xl items-center gap-12 px-6 py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:py-24">
-    <!-- Copy -->
-    <section>
-      <h1 class="text-4xl font-semibold leading-tight tracking-tight text-[#1a1a1a] sm:text-5xl">
-        Windows で、<br />もっと軽やかに。
-      </h1>
-      <p class="mt-5 max-w-md text-base leading-8 text-[#5f5f5f]">
-        Doki は Windows 向けのオープンソースアプリです。インストールしてすぐ使えて、
-        使い方はドキュメントにまとめています。
-      </p>
+<BaseLayout
+  title="Doki | 土器の容量・体積を推定"
+  description="土器の実測図から満水容量と器壁体積を推定する、Windows 向けのオープンソースアプリ。"
+>
+  <main class="mx-auto max-w-5xl px-5 text-neutral-900 sm:px-8 lg:max-w-7xl">
+    <section aria-labelledby="hero-heading" class="pt-14 text-center sm:pt-20 lg:grid lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)] lg:items-center lg:gap-12 lg:text-left">
+      <div>
+        <p class="text-xs font-medium tracking-widest text-neutral-600">Doki / Windows 10・11</p>
+        <h1 id="hero-heading" class="mt-5 text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-5xl xl:text-6xl">
+          土器の容量を、<br class="hidden lg:block" />断面図から。
+        </h1>
+        <p class="mx-auto mt-5 max-w-xl text-sm leading-7 text-pretty text-neutral-600 sm:text-base sm:leading-8 lg:mx-0">
+          Doki は、土器の実測図から満水容量と器壁体積を推定する、オープンソースの Windows アプリです。
+        </p>
 
-      <div class="mt-8 flex flex-wrap gap-3">
-        <a
-          href="/Document"
-          class="inline-flex items-center gap-2 rounded-md bg-[#0067c0] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-[#1975c5] active:bg-[#005aa9]"
-        >
-          <Icon name="mdi:book-open-variant" class="h-4 w-4" />
-          ドキュメントを読む
-        </a>
-        <a
-          href="https://github.com/ayane0857/doki/releases"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center gap-2 rounded-md border border-black/10 bg-white px-5 py-2.5 text-sm font-medium text-[#1a1a1a] shadow-[0_1px_0_rgba(0,0,0,0.04)] transition hover:bg-[#f9f9f9] active:bg-[#f0f0f0]"
-        >
-          <Icon name="mdi:download" class="h-4 w-4" />
-          ダウンロード
-        </a>
+        <div class="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium lg:justify-start">
+          <a
+            href="https://github.com/ayane0857/doki/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-2 rounded-md bg-neutral-900 px-5 py-3 text-white transition-colors hover:bg-neutral-700"
+          >
+            <Icon name="mdi:download" class="size-4" aria-hidden="true" />
+            ダウンロード
+          </a>
+          <a href="/Document" class="inline-flex items-center gap-1 py-3 underline-offset-4 hover:underline focus-visible:underline">
+            ドキュメント
+            <Icon name="mdi:arrow-right" class="size-4" aria-hidden="true" />
+          </a>
+        </div>
       </div>
 
-      <p class="mt-5 text-xs text-[#5f5f5f]">Windows 10 / 11 対応 ・ MIT License</p>
+      <Image
+        src={mockImage}
+        alt="Doki の実測図読み込み・体積計算画面"
+        loading="eager"
+        class="mx-auto mt-10 w-full max-w-4xl rounded-lg border border-neutral-200 shadow-lg shadow-neutral-900/10 sm:mt-14 lg:mt-0"
+      />
     </section>
 
-    <!-- App window mock -->
-    <section aria-hidden="true" class="relative">
-        <Image src={mockImage} alt="mock" class="w-full" />
+    <section aria-labelledby="features-heading" class="mx-auto mt-16 grid max-w-[60rem] gap-5 border-t border-neutral-200 pt-8 pb-16 sm:mt-24 sm:pt-12 sm:pb-24 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12">
+      <div>
+        <h2 id="features-heading" class="text-2xl font-semibold tracking-tight sm:text-3xl">実測図から結果まで</h2>
+        <a href="/Document/quickstart" class="mt-4 inline-flex items-center gap-1 text-sm text-neutral-700 underline underline-offset-4 hover:text-neutral-950">
+          使い方を見る
+          <Icon name="mdi:arrow-right" class="size-4" aria-hidden="true" />
+        </a>
+      </div>
+      <ol role="list" class="divide-y divide-neutral-200">
+        <li class="flex items-baseline gap-4 py-4 first:pt-0">
+          <span aria-hidden="true" class="text-xs text-neutral-500 tabular-nums">01</span>
+          <div>
+            <h3 class="font-medium">断面図を読み込む</h3>
+            <p class="mt-1 text-sm leading-7 text-neutral-600">白地に黒線の実測図を開き、目盛りや器高からスケールを設定します。</p>
+          </div>
+        </li>
+        <li class="flex items-baseline gap-4 py-4">
+          <span aria-hidden="true" class="text-xs text-neutral-500 tabular-nums">02</span>
+          <div>
+            <h3 class="font-medium">検出結果を確認する</h3>
+            <p class="mt-1 text-sm leading-7 text-neutral-600">自動検出した輪郭と回転軸を元の図と見比べ、ずれがあれば補正します。</p>
+          </div>
+        </li>
+        <li class="flex items-baseline gap-4 pt-4">
+          <span aria-hidden="true" class="text-xs text-neutral-500 tabular-nums">03</span>
+          <div>
+            <h3 class="font-medium">結果を Excel に貼り付ける</h3>
+            <p class="mt-1 text-sm leading-7 text-neutral-600">満水容量と器壁体積の推定値をタブ区切りでコピーできます。</p>
+          </div>
+        </li>
+      </ol>
     </section>
   </main>
 </BaseLayout>
