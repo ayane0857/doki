@@ -1,0 +1,58 @@
+---
+import type { MarkdownLayoutProps } from "astro";
+import DocsLayout from "./DocsLayout.astro";
+import "../styles/markdown.css";
+
+type Props = MarkdownLayoutProps<{ title: string; description?: string }>;
+const { frontmatter } = Astro.props;
+---
+
+<DocsLayout title={frontmatter.title} description={frontmatter.description}>
+  <div class="doc-prose">
+    <slot />
+  </div>
+</DocsLayout>
+
+<script>
+  const prose = document.querySelector(".doc-prose");
+
+  prose?.querySelectorAll<HTMLHeadingElement>("h2[id], h3[id]").forEach((heading) => {
+    const link = document.createElement("a");
+    link.className = "doc-anchor";
+    link.href = `#${encodeURIComponent(heading.id)}`;
+    link.textContent = "#";
+    link.setAttribute("aria-label", `${heading.textContent}へのリンク`);
+    heading.append(link);
+  });
+
+  prose?.querySelectorAll("pre > code").forEach((code) => {
+    const block = code.closest("pre");
+    if (!block || !navigator.clipboard?.writeText) return;
+
+    const toolbar = document.createElement("div");
+    toolbar.className = "doc-code-toolbar";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = "コピー";
+    const status = document.createElement("span");
+    status.setAttribute("role", "status");
+    toolbar.append(status, button);
+    block.before(toolbar);
+
+    let reset: number | undefined;
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      window.clearTimeout(reset);
+      status.textContent = "";
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        status.textContent = "コピーしました";
+      } catch {
+        status.textContent = "コピーできませんでした";
+      } finally {
+        button.disabled = false;
+        reset = window.setTimeout(() => { status.textContent = ""; }, 2500);
+      }
+    });
+  });
+</script>
