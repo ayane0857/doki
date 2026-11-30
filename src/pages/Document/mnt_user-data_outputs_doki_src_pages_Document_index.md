@@ -39,8 +39,3 @@ description: このツールの考え方と、ドキュメントの案内です�
 | [輪郭の手動補正](/Document/contour-adjustment) | 内面・外面の輪郭の直し方 |
 | [コマンドラインで使う](/Document/cli) | CLI の実行例 |
 | [出力の見方](/Document/output) | 結果の読み方と確認ポイント |
-| [Python 環境のセットアップ](/Document/setup) | ソースから動かす場合 |
-| [テストと品質チェック](/Document/testing) | pytest・Ruff・Pyright |
-| [Windows 版のビルド](/Document/build) | Setup と GUI のビルド |
-| [リリースと更新](/Document/release) | リリース手順と自動更新の仕組み |
-| [セキュリティ](/Document/security) | 脆弱性の報告方法 |

@@ -16,11 +16,30 @@ description: 土器の実測図から、容量と器壁体積を推定する Win
 
 ## ここから読む
 
-- 初めて使う → [インストール](/Document/install) → [GUI の使い方](/Document/quickstart)
-- 検出がずれた → [スケールと回転軸の調整](/Document/manual-adjust)・[輪郭の手動補正](/Document/contour-adjustment)
-- コマンドで使いたい → [コマンドラインで使う](/Document/cli)
-- 結果の読み方 → [出力の見方](/Document/output)
-- 開発に参加したい → [Python 環境のセットアップ](/Document/setup)
+<dl class="doc-guide-links">
+  <div>
+    <dt>初めて使う</dt>
+    <dd>
+      <a href="/Document/install">インストール</a>
+      <a href="/Document/quickstart">GUI の使い方</a>
+    </dd>
+  </div>
+  <div>
+    <dt>検出のずれを直す</dt>
+    <dd>
+      <a href="/Document/manual-adjust">スケールと回転軸の調整</a>
+      <a href="/Document/contour-adjustment">輪郭の手動補正</a>
+    </dd>
+  </div>
+  <div>
+    <dt>コマンドで操作する</dt>
+    <dd><a href="/Document/cli">コマンドラインで使う</a></dd>
+  </div>
+  <div>
+    <dt>計算結果を確認する</dt>
+    <dd><a href="/Document/output">出力の見方</a></dd>
+  </div>
+</dl>
 
 ## 主な機能
 

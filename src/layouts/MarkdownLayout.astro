@@ -36,6 +36,13 @@ const { frontmatter } = Astro.props;
     button.textContent = "コピー";
     const status = document.createElement("span");
     status.setAttribute("role", "status");
+    const language = block.dataset.language ?? [...code.classList].find((c) => c.startsWith("language-"))?.slice(9);
+    if (language && language !== "plaintext") {
+      const label = document.createElement("span");
+      label.className = "doc-code-lang";
+      label.textContent = language;
+      toolbar.append(label);
+    }
     toolbar.append(status, button);
     block.before(toolbar);
 
