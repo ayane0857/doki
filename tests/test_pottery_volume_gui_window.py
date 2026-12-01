@@ -6,9 +6,15 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QTableWidgetSelectionRange, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QStyle,
+    QStyleOptionGroupBox,
+    QTableWidgetSelectionRange,
+    QWidget,
+)
 
 from doki.gui.window.main import HistoryTable, MainWindow
 from doki.gui.workers import AnalysisFinished, WorkerFailed
@@ -27,13 +33,25 @@ def test_advanced_settings_group_expands_and_collapses(qt_widget):
         if group.title() == "詳細設定"
     )
     body = advanced.findChild(QWidget)
+    option = QStyleOptionGroupBox()
+    option.initFrom(advanced)
+    option.text = advanced.title()
+    option.subControls = (
+        QStyle.SubControl.SC_GroupBoxCheckBox | QStyle.SubControl.SC_GroupBoxLabel
+    )
+    indicator = advanced.style().subControlRect(
+        QStyle.ComplexControl.CC_GroupBox,
+        option,
+        QStyle.SubControl.SC_GroupBoxCheckBox,
+        advanced,
+    )
 
     assert not advanced.isChecked()
     assert body is not None and body.isHidden()
     QTest.mouseClick(
         advanced,
         Qt.MouseButton.LeftButton,
-        pos=QPoint(50, 5),
+        pos=indicator.center(),
     )
     QApplication.processEvents()
     assert advanced.isChecked()
@@ -42,7 +60,7 @@ def test_advanced_settings_group_expands_and_collapses(qt_widget):
     QTest.mouseClick(
         advanced,
         Qt.MouseButton.LeftButton,
-        pos=QPoint(50, 5),
+        pos=indicator.center(),
     )
     QApplication.processEvents()
     assert not advanced.isChecked()
