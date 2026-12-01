@@ -8,11 +8,13 @@ import logging
 import os
 import sys
 import tempfile
+from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
 from threading import Thread
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from doki.analysis.geometry import pixel_distance
 
@@ -133,13 +135,20 @@ def _logging_excepthook(
     if issubclass(exception_type, KeyboardInterrupt):
         sys.__excepthook__(exception_type, exception, traceback)
         return
+    error_code = f"PV-{uuid4().hex[:8].upper()}"
     logging.getLogger(__name__).critical(
-        "Unhandled GUI exception",
+        "Unhandled GUI exception [%s]",
+        error_code,
         exc_info=(exception_type, exception, traceback),
     )
+    print(f"PotteryVolume error code: {error_code}", file=sys.stderr)
 
 
-def _install_gui_exception_hook(message_box: Any, log_path: Path | None) -> None:
+def _install_gui_exception_hook(
+    message_box: Any,
+    log_path: Path | None,
+    exit_application: Callable[[int], None] | None = None,
+) -> None:
     def handle_exception(
         exception_type: type[BaseException],
         exception: BaseException,
@@ -148,8 +157,10 @@ def _install_gui_exception_hook(message_box: Any, log_path: Path | None) -> None
         if issubclass(exception_type, KeyboardInterrupt):
             sys.__excepthook__(exception_type, exception, traceback)
             return
+        error_code = f"PV-{uuid4().hex[:8].upper()}"
         logging.getLogger(__name__).critical(
-            "Unhandled GUI exception",
+            "Unhandled GUI exception [%s]",
+            error_code,
             exc_info=(exception_type, exception, traceback),
         )
         summary = str(exception).strip() or exception_type.__name__
@@ -158,10 +169,14 @@ def _install_gui_exception_hook(message_box: Any, log_path: Path | None) -> None
             message_box.critical(
                 None,
                 "予期しないエラー",
-                f"予期しないエラーが発生しました。\n{summary}{log_note}",
+                f"予期しないエラーが発生しました。\n"
+                f"エラーコード: {error_code}\n{summary}{log_note}",
             )
         except Exception:
             sys.__excepthook__(exception_type, exception, traceback)
+        finally:
+            if exit_application is not None:
+                exit_application(1)
 
     sys.excepthook = handle_exception
 
@@ -209,11 +224,12 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
     sys.excepthook = _logging_excepthook
 
     from PySide6.QtCore import QSettings, Qt, QTimer
-    from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
+    from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPixmap
     from PySide6.QtWidgets import QApplication, QMessageBox, QSplashScreen
 
     instance = QApplication.instance()
     app = instance if isinstance(instance, QApplication) else QApplication(sys.argv)
+    _install_gui_exception_hook(QMessageBox, log_path, app.exit)
     splash_pixmap = QPixmap(520, 260)
     splash_pixmap.fill(QColor("#1f2937"))
     painter = QPainter(splash_pixmap)
@@ -244,9 +260,8 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
 
     app.setApplicationName("PotteryVolume")
     app.setOrganizationName("PotteryVolume")
-    _install_gui_exception_hook(QMessageBox, log_path)
 
-    from doki.gui.style import stylesheet_for_theme
+    from doki.gui.style import DARK_COLORS, LIGHT_COLORS, stylesheet_for_theme
 
     app.setStyle("Fusion")
     settings = QSettings()
@@ -264,6 +279,18 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
 
     def apply_theme() -> None:
         current_theme = app.property("pottery_theme_mode") or "system"
+        uses_dark_palette = current_theme == "dark" or (
+            current_theme == "system"
+            and app.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        )
+        palette = app.palette()
+        palette.setColor(
+            QPalette.ColorRole.Accent,
+            QColor(
+                (DARK_COLORS if uses_dark_palette else LIGHT_COLORS)["checkbox"]
+            ),
+        )
+        app.setPalette(palette)
         app.setStyleSheet(stylesheet_for_theme(current_theme, app))
 
     apply_theme()

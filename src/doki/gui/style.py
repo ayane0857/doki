@@ -30,6 +30,8 @@ QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QPlainTe
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{ color: {colors["disabled"]}; background: {colors["bg"]}; }}
 QPlainTextEdit, QTextBrowser {{ font-family: {FONT_MONO}; }}
 
+QCheckBox {{ spacing: 8px; }}
+
 QPushButton {{ background: {colors["bg"]}; border: 1px solid {colors["border"]}; border-radius: 5px; padding: 5px 12px; }}
 QPushButton:hover {{ background: {colors["hover"]}; }}
 QPushButton:pressed {{ background: {colors["pressed"]}; }}
@@ -67,6 +69,7 @@ LIGHT_COLORS = {
     "selection": "#ddf4ff",
     "disabled": "#8c959f",
     "accent_disabled": "#94c1f0",
+    "checkbox": "#497b63",
 }
 
 DARK_COLORS = {
@@ -82,6 +85,7 @@ DARK_COLORS = {
     "selection": "#254f78",
     "disabled": "#7d828b",
     "accent_disabled": "#315d8c",
+    "checkbox": "#75a98b",
 }
 
 LIGHT_STYLESHEET = build_stylesheet(LIGHT_COLORS)

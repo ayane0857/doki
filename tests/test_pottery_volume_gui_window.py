@@ -6,12 +6,47 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTableWidgetSelectionRange, QWidget
 
 from doki.gui.window.main import HistoryTable, MainWindow
 from doki.gui.workers import AnalysisFinished, WorkerFailed
+
+
+def test_advanced_settings_group_expands_and_collapses(qt_widget):
+    from PySide6.QtWidgets import QGroupBox
+
+    window = MainWindow(None)
+    qt_widget(window)
+    window.show()
+    QApplication.processEvents()
+    advanced = next(
+        group
+        for group in window.findChildren(QGroupBox)
+        if group.title() == "詳細設定"
+    )
+    body = advanced.findChild(QWidget)
+
+    assert not advanced.isChecked()
+    assert body is not None and body.isHidden()
+    QTest.mouseClick(
+        advanced,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(50, 5),
+    )
+    QApplication.processEvents()
+    assert advanced.isChecked()
+    assert body is not None and not body.isHidden()
+
+    QTest.mouseClick(
+        advanced,
+        Qt.MouseButton.LeftButton,
+        pos=QPoint(50, 5),
+    )
+    QApplication.processEvents()
+    assert not advanced.isChecked()
+    assert body.isHidden()
 
 
 @pytest.fixture
