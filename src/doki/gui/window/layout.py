@@ -144,6 +144,8 @@ def _build_ui(self: MainWindow) -> None:
     ):
         advanced_form.addRow(label, widget)
     advanced_form.addRow("", self.adaptive)
+    self.preview_checkbox = QCheckBox("計算後に輪郭確認プレビューを表示")
+    advanced_form.addRow("", self.preview_checkbox)
     advanced_layout = QVBoxLayout(advanced)
     advanced_layout.addWidget(advanced_body)
     advanced_body.setVisible(False)
@@ -179,6 +181,7 @@ def _build_ui(self: MainWindow) -> None:
     result_grid.addWidget(self.wall_label, 1, 1)
     result_grid.addWidget(self.details_label, 2, 0, 1, 2)
     right_layout.addWidget(result_box)
+    self.preview_checkbox.toggled.connect(self._preview_option_changed)
     log_box = QGroupBox("ログ・注意メッセージ")
     log_layout = QVBoxLayout(log_box)
     self.log = QPlainTextEdit()

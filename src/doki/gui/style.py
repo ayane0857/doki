@@ -17,6 +17,10 @@ QLabel#status {{ color: {colors["muted"]}; background: {colors["surface"]}; bord
 QLabel#caption {{ color: {colors["muted"]}; }}
 QLabel#bigValue {{ font-size: 20pt; font-weight: 600; font-family: {FONT_MONO}; }}
 QLabel#details {{ padding-top: 8px; }}
+QLabel#previewTitle {{ font-size: 16pt; font-weight: 600; }}
+QLabel#previewSource, QLabel#previewNote {{ color: {colors["muted"]}; }}
+QFrame#previewImageFrame {{ background: {colors["surface"]}; border: 1px solid {colors["border"]}; border-radius: 8px; }}
+QLabel#previewImage {{ background: #17191f; border-radius: 4px; }}
 
 QGroupBox {{ background: {colors["surface"]}; border: 1px solid {colors["border"]}; border-radius: 6px; margin-top: 10px; padding: 12px 10px 8px; font-weight: 600; }}
 QGroupBox::title {{ subcontrol-origin: margin; left: 10px; padding: 0 4px; color: {colors["muted"]}; }}
