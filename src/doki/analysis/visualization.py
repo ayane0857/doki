@@ -11,24 +11,13 @@ from doki.analysis.image import SectionResult, write_image
 from doki.analysis.profiles import Profiles
 
 
-def visualize(
+def detection_overlay(
     image: np.ndarray,
     axis_x: float,
     section: SectionResult,
     profiles: Profiles,
-    scale: float | None,
-    debug_dir: Path,
-) -> None:
-    """Save an annotated detection overlay, radial profile plot, and masks."""
-    import os
-
-    os.environ.setdefault("MPLCONFIGDIR", str(debug_dir / ".mplconfig"))
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    debug_dir.mkdir(parents=True, exist_ok=True)
+) -> np.ndarray:
+    """Return the source image annotated with the detected section and profiles."""
     overlay = image.copy()
     if overlay.ndim == 2:
         overlay = cv2.cvtColor(overlay, cv2.COLOR_GRAY2BGR)
@@ -60,6 +49,28 @@ def visualize(
         (0, 180, 255),
         1,
     )
+    return overlay
+
+
+def visualize(
+    image: np.ndarray,
+    axis_x: float,
+    section: SectionResult,
+    profiles: Profiles,
+    scale: float | None,
+    debug_dir: Path,
+) -> None:
+    """Save an annotated detection overlay, radial profile plot, and masks."""
+    import os
+
+    os.environ.setdefault("MPLCONFIGDIR", str(debug_dir / ".mplconfig"))
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    debug_dir.mkdir(parents=True, exist_ok=True)
+    overlay = detection_overlay(image, axis_x, section, profiles)
     write_image(debug_dir / "detection_overlay.png", overlay)
     write_image(debug_dir / "section_mask.png", section.mask)
     if section.closed_mask is not None:

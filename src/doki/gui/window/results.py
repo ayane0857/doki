@@ -9,17 +9,163 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
+import cv2
+import numpy as np
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
     QMessageBox,
+    QVBoxLayout,
+    QWidget,
 )
 
 from doki.analysis.core import Profiles, compute_volumes, extract_profiles, visualize
+from doki.analysis.visualization import detection_overlay
+from doki.cli import AnalysisOutput
 from doki.gui.profile_editor import ProfileEditorDialog
 
 if TYPE_CHECKING:
     from doki.gui.window.main import MainWindow
+
+
+class AnalysisPreviewDialog(QDialog):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("解析プレビュー（輪郭確認）")
+        self.setMinimumSize(640, 480)
+        self.resize(1000, 720)
+        self._source_pixmap: QPixmap | None = None
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 18, 18, 14)
+        layout.setSpacing(10)
+
+        title = QLabel("輪郭・回転軸の検出結果")
+        title.setObjectName("previewTitle")
+        layout.addWidget(title)
+        self.image_info = QLabel()
+        self.image_info.setObjectName("previewSource")
+        layout.addWidget(self.image_info)
+
+        frame = QFrame()
+        frame.setObjectName("previewImageFrame")
+        frame_layout = QVBoxLayout(frame)
+        frame_layout.setContentsMargins(8, 8, 8, 8)
+        self.image_label = QLabel()
+        self.image_label.setObjectName("previewImage")
+        self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.image_label.setMinimumSize(480, 320)
+        frame_layout.addWidget(self.image_label, 1)
+        layout.addWidget(frame, 1)
+
+        legend = QHBoxLayout()
+        legend.setSpacing(14)
+        for color, text in (
+            ("#50b428", "検出領域"),
+            ("#ff0000", "内側輪郭"),
+            ("#0000ff", "外側輪郭"),
+            ("#0050ff", "回転軸"),
+            ("#ffb400", "液面"),
+        ):
+            item = QWidget()
+            item_layout = QHBoxLayout(item)
+            item_layout.setContentsMargins(0, 0, 0, 0)
+            item_layout.setSpacing(5)
+            swatch = QLabel()
+            swatch.setFixedSize(12, 12)
+            swatch.setStyleSheet(
+                f"background-color: {color}; border-radius: 3px;"
+            )
+            item_layout.addWidget(swatch)
+            item_layout.addWidget(QLabel(text))
+            legend.addWidget(item)
+        legend.addStretch(1)
+        layout.addLayout(legend)
+
+        note = QLabel("表示専用のプレビューです。輪郭の調整は「輪郭を手動補正」から行えます。")
+        note.setObjectName("previewNote")
+        layout.addWidget(note)
+
+    def set_image(self, pixmap: QPixmap, image_name: str) -> None:
+        self._source_pixmap = pixmap
+        self.image_info.setText(
+            f"{image_name}  ・  {pixmap.width()} × {pixmap.height()} px"
+        )
+        self._fit_image()
+
+    def resizeEvent(self, event: Any) -> None:
+        super().resizeEvent(event)
+        self._fit_image()
+
+    def _fit_image(self) -> None:
+        if self._source_pixmap is None:
+            return
+        self.image_label.setPixmap(
+            self._source_pixmap.scaled(
+                self.image_label.size(),
+                Qt.AspectRatioMode.KeepAspectRatio,
+                Qt.TransformationMode.SmoothTransformation,
+            )
+        )
+
+
+def _preview_pixmap(output: AnalysisOutput) -> QPixmap:
+    result = output.result
+    overlay = detection_overlay(
+        output.image,
+        float(result["axis_x_px"]),
+        output.section,
+        output.profiles,
+    )
+    rgb = np.ascontiguousarray(cv2.cvtColor(overlay, cv2.COLOR_BGR2RGB))
+    height, width = rgb.shape[:2]
+    image = QImage(
+        rgb.data,
+        width,
+        height,
+        rgb.strides[0],
+        QImage.Format.Format_RGB888,
+    ).copy()
+    return QPixmap.fromImage(image)
+
+
+def _show_analysis_preview(self: MainWindow) -> None:
+    output = self.current_analysis
+    if output is None:
+        return
+
+    dialog = self.preview_dialog
+    if dialog is None:
+        dialog = AnalysisPreviewDialog(self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.finished.connect(
+            lambda _result, closed_dialog=dialog: self._preview_dialog_closed(
+                closed_dialog
+            )
+        )
+        self.preview_dialog = dialog
+    dialog.set_image(_preview_pixmap(output), output.params.input_path.name)
+    dialog.show()
+    dialog.raise_()
+    dialog.activateWindow()
+
+
+def _preview_option_changed(self: MainWindow, checked: bool) -> None:
+    if not checked:
+        dialog = self.preview_dialog
+        self.preview_dialog = None
+        if dialog is not None:
+            dialog.close()
+
+
+def _preview_dialog_closed(self: MainWindow, dialog: QDialog) -> None:
+    if self.preview_dialog is not dialog:
+        return
+    self.preview_dialog = None
 
 
 def _refresh_result(self: MainWindow) -> None:
@@ -83,6 +229,11 @@ def _refresh_result(self: MainWindow) -> None:
         f"({result['pappus_difference_percent']:.2f}%)\n"
         f"\u9069\u7528\u30b9\u30b1\u30fc\u30eb: {scale_text}"
     )
+    if self.preview_dialog is not None:
+        self.preview_dialog.set_image(
+            _preview_pixmap(output),
+            output.params.input_path.name,
+        )
     log = [
         f"\u5bfe\u8c61\u30d5\u30a1\u30a4\u30eb: {path.name}",
         f"\u65ad\u9762\u30e2\u30fc\u30c9: {output.section_mode}",

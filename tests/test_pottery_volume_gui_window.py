@@ -45,6 +45,102 @@ def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget
     assert "古い解析結果を破棄" in window.status.text()
 
 
+def test_analysis_preview_checkbox_shows_annotated_image(
+    tmp_path: Path, qt_widget
+):
+    from types import SimpleNamespace
+
+    import numpy as np
+    from PySide6.QtWidgets import QGroupBox, QLabel
+
+    from doki.analysis.core import Profiles
+
+    window = MainWindow(None)
+    qt_widget(window)
+    window.show()
+    QApplication.processEvents()
+    parent = window.preview_checkbox.parentWidget()
+    while parent is not None and not isinstance(parent, QGroupBox):
+        parent = parent.parentWidget()
+    assert parent is not None and parent.title() == "詳細設定"
+    parent.setChecked(True)
+    assert window.preview_checkbox.isEnabled()
+
+    image_path = tmp_path / "vessel.png"
+    window.image_edit.setText(str(image_path))
+    y_px = np.array([10.0, 20.0, 30.0])
+    output = SimpleNamespace(
+        params=SimpleNamespace(input_path=image_path, json_out=None),
+        result={
+            "input": str(image_path),
+            "units": {"length": "mm", "volume": "mL"},
+            "capacity_ml": 10.0,
+            "wall_volume_ml": 2.0,
+            "pappus_wall_volume_ml": 2.1,
+            "vessel_height": 20.0,
+            "mouth_diameter": 12.0,
+            "maximum_diameter": 16.0,
+            "pappus_difference_percent": 5.0,
+            "mm_per_px": 1.0,
+            "axis_x_px": 30.0,
+        },
+        section_mode="lines",
+        warnings=[],
+        image=np.full((40, 60, 3), 255, dtype=np.uint8),
+        section=SimpleNamespace(
+            mask=np.zeros((40, 60), dtype=np.uint8),
+            contour_mask=np.zeros((40, 60), dtype=np.uint8),
+        ),
+        profiles=Profiles(
+            y_px,
+            np.full(3, 5.0),
+            np.full(3, 10.0),
+            10.0,
+            30.0,
+            20.0,
+        ),
+    )
+    window._history_row = lambda _result, _path: {}
+    window.preview_checkbox.click()
+    assert window.preview_dialog is None
+
+    window._analysis_finished(
+        AnalysisFinished(window.analysis_generation, output)
+    )
+
+    dialog = window.preview_dialog
+    assert dialog is not None
+    pixmap = dialog.image_label.pixmap()
+    assert pixmap is not None and not pixmap.isNull()
+    assert dialog.isVisible()
+    assert dialog.windowTitle() == "解析プレビュー（輪郭確認）"
+    assert "vessel.png" in dialog.image_info.text()
+    assert "表示専用" in dialog.findChild(QLabel, "previewNote").text()
+
+    window.preview_checkbox.click()
+    assert window.preview_dialog is None
+    window.preview_checkbox.click()
+    assert window.preview_dialog is None
+
+    next_image_path = tmp_path / "next-vessel.png"
+    window.image_edit.setText(str(next_image_path))
+    output.params.input_path = next_image_path
+    output.result["input"] = str(next_image_path)
+    window._analysis_finished(
+        AnalysisFinished(window.analysis_generation, output)
+    )
+    dialog = window.preview_dialog
+    assert dialog is not None
+    assert "next-vessel.png" in dialog.image_info.text()
+    assert window.preview_checkbox.isChecked()
+    dialog.close()
+    QApplication.processEvents()
+    assert window.preview_dialog is None
+    assert window.preview_checkbox.isChecked()
+    window.preview_checkbox.click()
+    assert not window.preview_checkbox.isChecked()
+
+
 def test_profile_editor_switches_between_original_and_analysis_denoised_image(
     tmp_path: Path, monkeypatch, qt_widget
 ):

@@ -72,6 +72,8 @@ class MainWindow(QMainWindow):
     capacity_label: QLabel
     wall_label: QLabel
     details_label: QLabel
+    preview_checkbox: QCheckBox
+    preview_dialog: _results.AnalysisPreviewDialog | None
     log: QPlainTextEdit
     calculate_button: QPushButton
     profile_button: QPushButton
@@ -112,6 +114,7 @@ class MainWindow(QMainWindow):
         self._update_check_manual = False
         self._pending_installer_directory: Path | None = None
         self._settings = QSettings()
+        self.preview_dialog = None
         self.analysis_generation = 0
         self.scale_generation = 0
         self.pair_generation = 0
@@ -182,6 +185,9 @@ class MainWindow(QMainWindow):
     _analysis_finished = _analysis._analysis_finished
 
     _refresh_result = _results._refresh_result
+    _show_analysis_preview = _results._show_analysis_preview
+    _preview_option_changed = _results._preview_option_changed
+    _preview_dialog_closed = _results._preview_dialog_closed
     _copy_last_info = _results._copy_last_info
     _copy_text_summary = _results._copy_text_summary
     edit_profiles = _results.edit_profiles

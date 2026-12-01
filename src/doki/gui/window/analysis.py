@@ -186,6 +186,8 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
     self.current_analysis = output
     self.profile_button.setEnabled(True)
     self._refresh_result()
+    if self.preview_checkbox.isChecked():
+        self._show_analysis_preview()
     result = self.current_analysis.result
     path = Path(str(result["input"]))
     self.history.append(self._history_row(result, path))
