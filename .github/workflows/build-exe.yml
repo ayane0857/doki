@@ -73,6 +73,8 @@ jobs:
     needs: [test, static-analysis]
     runs-on: windows-latest
     timeout-minutes: 45
+    outputs:
+      setup-sha256: ${{ steps.prepare-payload.outputs.setup-sha256 }}
 
     steps:
       - uses: actions/checkout@v7
@@ -132,7 +134,7 @@ jobs:
             throw "Built installer is missing: $setupPath"
           }
           $setupHash = (Get-FileHash -Algorithm SHA256 $setupPath).Hash.ToLowerInvariant()
-          Set-Content -Path "$setupPath.sha256" -Value "$setupHash  PotteryVolume-Setup.exe" -NoNewline -Encoding ascii
+          "setup-sha256=$setupHash" >> $env:GITHUB_OUTPUT
 
       - name: Transfer Windows release files
         if: steps.prepare-payload.outcome == 'success'
@@ -143,13 +145,45 @@ jobs:
             build/PotteryVolume-GUI-Windows.zip
             build/PotteryVolume-GUI-Windows.zip.sha256
             build/dist/PotteryVolume-Setup.exe
-            build/dist/PotteryVolume-Setup.exe.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
 
-  publish:
+  sign:
     needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Sign and verify the installer checksum
+        env:
+          SETUP_SHA256: ${{ needs.build.outputs.setup-sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$SETUP_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  PotteryVolume-Setup.exe\n' "$SETUP_SHA256" > PotteryVolume-Setup.exe.sha256
+          python -m pip install --only-binary=:all: sigstore==4.6.0
+          python -m sigstore sign PotteryVolume-Setup.exe.sha256
+          python -m sigstore verify github --offline --sha "$GITHUB_SHA" \
+            --cert-identity "https://github.com/$GITHUB_WORKFLOW_REF" PotteryVolume-Setup.exe.sha256
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-setup-checksum
+          path: |
+            PotteryVolume-Setup.exe.sha256
+            PotteryVolume-Setup.exe.sha256.sigstore.json
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [build, sign]
     if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -160,6 +194,11 @@ jobs:
         with:
           name: windows-release-files
           path: build
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-setup-checksum
+          path: build/dist
 
       - name: Check transferred artifacts
         run: |
@@ -177,6 +216,7 @@ jobs:
             build/PotteryVolume-GUI-Windows.zip.sha256
             build/dist/PotteryVolume-Setup.exe
             build/dist/PotteryVolume-Setup.exe.sha256
+            build/dist/PotteryVolume-Setup.exe.sha256.sigstore.json
           )
           if [[ "$GITHUB_REF" == refs/heads/master ]]; then
             tag=latest

@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 import sys
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 ROOT = Path.cwd()
 SRC = ROOT / 'src'
@@ -12,7 +12,8 @@ datas = [
     (str(ROOT / 'build/BUILD_INFO.json'), '.'),
 ]
 binaries = []
-hiddenimports = ['pyi_splash']
+hiddenimports = ['pyi_splash', 'sigstore._store']
+datas += collect_data_files('sigstore', includes=['_store/**/*.json'])
 tmp_ret = collect_all('rapidocr')
 datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 unused_qt_modules = (

@@ -95,7 +95,7 @@ build/dist/PotteryVolume/PotteryVolume
 build/dist/PotteryVolume_gui/PotteryVolume_gui
 ~~~
 
-GitHub Actions は Pull Request、`master` への push、`v*` タグの push でテストと静的解析を行い、Windows用Setupを `PotteryVolume-Setup` Artifactとして保存します。`master` への push では更新用の rolling Release `latest` を更新し、`v*` タグの push ではタグ名のGitHub ReleaseにSetup・GUI ZIPとSHA-256ファイルを添付します。
+GitHub Actions は Pull Request、`master` への push、`v*` タグの push でテストと静的解析を行い、Windows用Setupを `PotteryVolume-Setup` Artifactとして保存します。`master` への push では更新用の rolling Release `latest` を更新し、`v*` タグの push ではタグ名のGitHub Releaseを作成します。GUI からの更新時には、承認したコミットと Setup のチェックサムを Sigstore の署名で確認します。詳細は [公開ファイルと更新フロー](./README_BUILD.md#公開ファイルと更新フロー) を参照してください。
 
 ### バージョン付きリリース
 
@@ -112,7 +112,7 @@ git tag -a v0.1.7 -m "Release v0.1.7"
 git push origin v0.1.7
 ```
 
-タグの push で GitHub Actions がテスト・静的解析・Windowsビルドを実行します。成功すると `v0.1.7` のGitHub Releaseが作成され、Setup、GUI ZIP、各SHA-256ファイルが添付されます。Actionsの実行結果とGitHub Releasesで公開状況を確認してください。現在のWorkflowはタグ付きReleaseをプレリリースとして作成します。
+タグの push で GitHub Actions がテスト・静的解析・Windowsビルドを実行します。成功すると `v0.1.7` のGitHub Releaseが作成され、Setup、GUI ZIP、各SHA-256ファイル、Setupのチェックサムの署名バンドルが添付されます。Actionsの実行結果とGitHub Releasesで公開状況を確認してください。現在のWorkflowはタグ付きReleaseをプレリリースとして作成します。
 
 CLI版はGUIを開かずに画像を処理します。JSON が必要な場合だけ --json-out を指定してください。
 

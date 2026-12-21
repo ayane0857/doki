@@ -75,13 +75,18 @@ PotteryVolume-GUI-Windows.zip
 PotteryVolume-GUI-Windows.zip.sha256
 PotteryVolume-Setup.exe
 PotteryVolume-Setup.exe.sha256
+PotteryVolume-Setup.exe.sha256.sigstore.json
 ```
 
-GUI起動時は8秒のタイムアウトでGitHub APIから `latest` タグのコミットを確認します。新版があれば通知し、「今すぐ更新」「後で」「この版をスキップ」を選べます。スキップしたコミットは `QSettings` に保存されます。Setupは別途ストリーミング取得され、`latest` リリースの `.sha256` と照合してから起動します。オフライン等の自動確認失敗はログに記録し、通知を出しません。「更新を確認…」からの手動確認では最新状態または失敗を表示します。ソース実行と `commit=dev` のビルドでは更新確認を行いません。
+GUI起動時は8秒のタイムアウトでGitHub APIから `latest` タグのコミットを確認します。新版があれば通知し、「今すぐ更新」「後で」「この版をスキップ」を選べます。スキップしたコミットは `QSettings` に保存されます。オフライン等の自動確認失敗はログに記録し、通知を出しません。「更新を確認…」からの手動確認では最新状態または失敗を表示します。ソース実行と `commit=dev` のビルドでは更新確認を行いません。
+
+「今すぐ更新」を選ぶと、GUI は Setup のチェックサムファイルと [Sigstore](https://docs.sigstore.dev/language_clients/python/) の署名バンドルを取得し、同梱の信頼情報で検証します。署名証明書には GitHub Actions が発行した ID、`ayane0857/doki` の `master` 上の `.github/workflows/build-exe.yml`、利用者が承認したコミットの一致を求めます。検証後に Setup を取得し、SHA-256 が一致した場合だけ起動します。確認中に `latest` が切り替わるなどして検証が失敗した場合は、更新を中止し、改めて「更新を確認…」からやり直してください。
+
+この署名検証は対応版の GUI からの更新時に行います。従来の GUI や、ブラウザーからダウンロードして直接実行する Setup には適用されません。
 
 `PotteryVolume-release.txt` を使う旧版は、この移行後に自動更新を確認できなくなります。旧版をご利用の場合は、[GitHub Releases](https://github.com/ayane0857/doki/releases/download/latest/PotteryVolume-Setup.exe) から最新のSetupを手動でダウンロードして実行してください。
 
-GitHub Actionsはmasterビルドで、ZIP、ZIPのチェックサム、Setup、Setupのチェックサムを更新用のGitHub Release `latest` に公開します。タグビルドではSetupをタグ名のGitHub Releaseにも添付します。テスト・静的解析・ビルドには `contents: read` を設定し、成果物を受け取る公開専用ジョブだけが `contents: write` を使います。
+GitHub Actions は上記5ファイルを、`master` のビルドでは `latest`、タグのビルドではそのタグの GitHub Release に公開します。テスト・静的解析・ビルドには `contents: read` を設定し、公開ジョブだけが `contents: write` を使います。署名ジョブだけが `id-token: write` を使い、GitHub Actions の OIDC で署名します。長期の署名鍵をリポジトリに登録する必要はありません。署名の記録は Sigstore の公開透明性ログに残ります。PR では署名・公開を行いません。
 
 ## 手動テスト
 
