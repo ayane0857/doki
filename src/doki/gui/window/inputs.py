@@ -119,14 +119,34 @@ def _clear_background_worker(self: MainWindow, kind: str) -> None:
     setattr(self, f"{kind}_worker", None)
 
 
-def _analysis_input_changed(self: MainWindow, _text: str) -> None:
+def _analysis_settings_changed(self: MainWindow) -> None:
+    """Discard pending results and detach the active result from changed inputs."""
     self.analysis_generation += 1
+    if self.current_analysis is None:
+        return
+    self.current_analysis = None
+    self.last_info = None
+    self.profile_button.setEnabled(False)
+    for button in self.result_copy_buttons:
+        button.setEnabled(False)
+    self.capacity_label.setText("—")
+    self.wall_label.setText("—")
+    self.details_label.clear()
+    self.log.clear()
+    if self.preview_dialog is not None:
+        self.preview_dialog.close()
+    self.status.setText("入力が変更されました。再計算してください。")
+
+
+def _analysis_input_changed(self: MainWindow, _text: str) -> None:
+    self._analysis_settings_changed()
     self.pair_generation += 1
     if not self.scale_image_edit.text().strip():
         self.scale_generation += 1
 
 
 def _scale_input_changed(self: MainWindow, _text: str) -> None:
+    self._analysis_settings_changed()
     self.scale_generation += 1
     self.pair_generation += 1
 

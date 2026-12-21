@@ -166,6 +166,7 @@ class MainWindow(QMainWindow):
     _start_background_worker = _inputs._start_background_worker
     _clear_background_worker = _inputs._clear_background_worker
     _analysis_input_changed = _inputs._analysis_input_changed
+    _analysis_settings_changed = _inputs._analysis_settings_changed
     _scale_input_changed = _inputs._scale_input_changed
     _current_scale_path = _inputs._current_scale_path
     _start_pair_worker = _inputs._start_pair_worker

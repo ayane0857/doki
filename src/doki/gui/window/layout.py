@@ -222,6 +222,17 @@ def _build_ui(self: MainWindow) -> None:
         self.result_copy_buttons.append(button)
     outer.addLayout(action)
     self._update_scale_fields(self.scale_mode.currentText())
+    for field in (
+        self.direct_edit, self.bar_px_edit, self.points_edit, self.known_mm_edit,
+        self.height_edit, self.axis_edit, self.crop_edit, self.liquid_edit,
+        self.debug_edit, self.json_edit,
+    ):
+        field.textChanged.connect(self._analysis_settings_changed)
+    for spin in (self.kernel_spin, self.area_spin, self.smooth_spin):
+        spin.valueChanged.connect(self._analysis_settings_changed)
+    self.scale_mode.currentTextChanged.connect(self._analysis_settings_changed)
+    self.profile_mode.currentTextChanged.connect(self._analysis_settings_changed)
+    self.adaptive.toggled.connect(self._analysis_settings_changed)
 
 
 def _build_view_menu(self: MainWindow) -> None:

@@ -108,6 +108,64 @@ def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget
     assert "古い解析結果を破棄" in window.status.text()
 
 
+def test_changed_settings_invalidate_results_and_pending_exports(tmp_path, qt_widget):
+    from doki.cli import analyze_detailed
+
+    path = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(path)
+    qt_widget(window)
+    window.scale_mode.setCurrentText("mm/px を直接指定")
+    window.direct_edit.setText("0.5")
+    destination = tmp_path / "old.json"
+    window.json_edit.setText(str(destination))
+    pending = AnalysisFinished(window.analysis_generation, analyze_detailed(window._analysis_params()))
+    window.direct_edit.setText("1.0")
+    window._analysis_finished(pending)
+    assert window.current_analysis is None
+    assert not window.history
+    assert not destination.exists()
+
+    window.json_edit.clear()
+    window.preview_checkbox.setChecked(True)
+    result = analyze_detailed(window._analysis_params())
+    window._analysis_finished(AnalysisFinished(window.analysis_generation, result))
+    assert window.preview_dialog is not None
+    assert all(button.isEnabled() for button in window.result_copy_buttons)
+    window.liquid_edit.setText("50")
+    assert window.current_analysis is window.last_info is window.preview_dialog is None
+    assert not window.profile_button.isEnabled()
+    assert not any(button.isEnabled() for button in window.result_copy_buttons)
+    assert len(window.history) == 1
+
+
+@pytest.mark.parametrize("change_input", [False, True])
+def test_debug_images_published_only_for_current_analysis(tmp_path, qt_widget, change_input):
+    from doki.analysis.visualization import DEBUG_FILENAMES
+    from doki.gui.workers import AnalysisWorker
+
+    path = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(path)
+    qt_widget(window)
+    window.debug_edit.setText(str(tmp_path))
+    previous = tmp_path / "section_mask.png"
+    previous.write_bytes(b"previous")
+    worker = AnalysisWorker(window._analysis_params(), window.analysis_generation)
+    finished = []
+    worker.finished.connect(finished.append)
+    worker.run()
+    assert previous.read_bytes() == b"previous"
+    if change_input:
+        window.kernel_spin.setValue(5)
+    window._analysis_finished(finished[0])
+    if change_input:
+        assert list(tmp_path.iterdir()) == [previous]
+        assert previous.read_bytes() == b"previous"
+    else:
+        assert {item.name for item in tmp_path.iterdir()} == set(DEBUG_FILENAMES)
+        assert previous.read_bytes().startswith(b"\x89PNG")
+        assert window.current_analysis.params.debug_dir == tmp_path
+
+
 def test_analysis_preview_checkbox_shows_annotated_image(
     tmp_path: Path, qt_widget
 ):
@@ -302,9 +360,9 @@ def test_profile_edit_recomputes_height_calibration_after_axis_change(
         profiles=original_profiles,
         mm_per_px=2.0,
     )
-    window.current_analysis = output
     window.image_edit.setText(str(image_path))
     window.axis_edit.setText("30.00")
+    window.current_analysis = output
     window._refresh_result = lambda: None
     captured_scales = []
 
@@ -336,6 +394,9 @@ def test_profile_edit_recomputes_height_calibration_after_axis_change(
     assert output.result["mm_per_px"] == pytest.approx(120.0 / 90.0)
     assert output.result["vessel_height"] == pytest.approx(120.0)
     assert window.axis_edit.text() == "40.00"
+    assert window.current_analysis is output
+    assert output.result["top_y_px"] == 10
+    assert output.result["bottom_y_px"] == 100
     assert output.warnings.count("既存の注意") == 1
     assert "補間警告" in output.warnings
     assert len(output.warnings) == 3
@@ -379,8 +440,8 @@ def test_automatic_profile_regeneration_uses_original_contour_mask(
         profiles=profiles,
         mm_per_px=None,
     )
-    window.current_analysis = output
     window.image_edit.setText(str(image_path))
+    window.current_analysis = output
     captured_masks: list[np.ndarray] = []
 
     class DialogStub:
@@ -437,9 +498,9 @@ def test_profile_edit_discards_stale_dialog_results(
         profiles=profiles,
         mm_per_px=None,
     )
-    window.current_analysis = output
     window.image_edit.setText(str(image_path))
     window.axis_edit.setText("30.00")
+    window.current_analysis = output
     compute_called = False
 
     class DialogStub:

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import cv2
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -359,10 +359,14 @@ def edit_profiles(self: MainWindow) -> None:
     output.profiles = corrected_profiles
     output.params = replace(output.params, axis_x=corrected_axis_x)
     output.mm_per_px = mm_per_px
-    self.axis_edit.setText(f"{corrected_axis_x:.2f}")
+    # Reflect the accepted edit without discarding the result we just recomputed.
+    with QSignalBlocker(self.axis_edit):
+        self.axis_edit.setText(f"{corrected_axis_x:.2f}")
     cast(dict[str, Any], output.result).update(
         cast(dict[str, Any], recomputed),
         axis_x_px=corrected_axis_x,
+        top_y_px=corrected_profiles.top_y_px,
+        bottom_y_px=corrected_profiles.bottom_y_px,
     )
     correction_warning = (
         "\u65ad\u9762\u30d7\u30ed\u30d5\u30a1\u30a4\u30eb\u307e\u305f\u306f"

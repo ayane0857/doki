@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import logging
+import tempfile
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
 
 from doki.analysis.core import read_image
+from doki.analysis.pipeline import validate_output_paths
 from doki.cli import AnalysisOutput, AnalysisParams, analyze_detailed
 from doki.scale.calibration import (
     ScaleBarCandidate,
@@ -30,6 +32,7 @@ PairResult = tuple[Path, Path, list[ScaleTextCandidate], list[ScaleBarCandidate]
 class AnalysisFinished:
     generation: int
     output: AnalysisOutput
+    staged_debug: tempfile.TemporaryDirectory[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -129,10 +132,24 @@ class AnalysisWorker(QObject):
 
     @Slot()
     def run(self) -> None:
+        staged = None
         try:
-            output = analyze_detailed(self.params)
-            self.finished.emit(AnalysisFinished(self.generation, output))
+            params = self.params
+            if params.debug_dir is not None:
+                # Keep plotting off the GUI thread. Only a current result may publish files.
+                validate_output_paths(params)
+                params.debug_dir.mkdir(parents=True, exist_ok=True)
+                staged = tempfile.TemporaryDirectory(
+                    dir=params.debug_dir, prefix=".doki-", ignore_cleanup_errors=True
+                )
+                params = replace(params, debug_dir=Path(staged.name))
+            output = analyze_detailed(params)
+            if staged is not None:
+                output.params = self.params
+            self.finished.emit(AnalysisFinished(self.generation, output, staged))
         except Exception as exc:
+            if staged is not None:
+                staged.cleanup()
             logger.exception("Analysis worker failed for %s", self.params.input_path)
             self.failed.emit(
                 WorkerFailed(
