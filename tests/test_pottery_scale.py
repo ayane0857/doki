@@ -49,7 +49,11 @@ def test_parse_metric_length_and_convert_to_mm(text, expected):
     assert parse_metric_length(text) == expected
 
 
-@pytest.mark.parametrize("text", ["10", "0 cm", "lOcm", "aim", "il m", "10cmx"])
+@pytest.mark.parametrize(
+    "text",
+    ["10", "0 cm", "lOcm", "aim", "il m", "10cmx", "10 cm²", "10 cm³", "10㎤",
+     "10mm2", "10 m^2", "1 cm ³"],
+)
 def test_parse_metric_length_rejects_invalid_or_ambiguous_text(text):
     assert parse_metric_length(text) is None
 

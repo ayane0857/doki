@@ -669,6 +669,30 @@ def test_scale_dialog_keeps_applied_pair_until_label_is_explicitly_changed(monke
     assert dialog.bar_combo.currentIndex() == 0
 
 
+def test_single_manual_endpoint_cannot_confirm_a_detected_bar(monkeypatch, qt_widget):
+    from PySide6.QtWidgets import QDialog, QMessageBox
+
+    from doki.gui.scale_dialog import ScaleCalibrationDialog
+    from doki.scale.models import ScaleBarCandidate
+
+    bar = ScaleBarCandidate(30, 80, 230, 80, 1.0, 2)
+    path = Path(__file__).parent / "fixtures/scale_image.png"
+    dialog = ScaleCalibrationDialog(path, [], [bar], 100, None)
+    qt_widget(dialog)
+    messages = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: messages.append(args))
+    dialog.canvas.manual_points = [(20, 30)]
+    dialog._update_readout()
+    assert "未選択" in dialog.readout.text()
+    dialog.accept()
+    assert messages and dialog.result() != QDialog.DialogCode.Accepted
+    assert dialog.mm_per_px is None
+    dialog.canvas.manual_points.append((120, 30))
+    dialog.accept()
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    assert dialog.mm_per_px == 1
+
+
 def test_scale_dialog_offers_keep_current_when_no_ocr_length_matches(qt_widget):
     from doki.gui.scale_dialog import ScaleCalibrationDialog
     from doki.scale.calibration import ScaleBarCandidate, ScaleTextCandidate
