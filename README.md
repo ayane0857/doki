@@ -173,7 +173,10 @@ python src/pottery_volume.py input.png --axis-x 135 --crop 135,20,260,240 --liqu
 | --profile-mode MODE | auto、filled、lines から断面抽出方式を指定 |
 | --min-component-area N | 二値化後に除去する小連結成分のしきい値 |
 | --smooth-window N | プロファイル平滑化窓（奇数）。0 で無効 |
+| --json-out FILE | 計算結果を指定した JSON ファイルに保存 |
 | --debug-dir DIR | detection_overlay.png、section_closed.png、section_mask.png、profiles.png を保存 |
+
+JSON と各デバッグ画像には、入力画像や他の出力ファイルと重ならないパスを指定してください。たとえば入力画像が `section_mask.png` の場合は、デバッグ画像を別のフォルダーに保存してください。出力先が重なると、書き込む前に計算を中止します。
 
 ### 画像上のスケール表記を使う
 
