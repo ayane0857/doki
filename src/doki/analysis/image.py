@@ -219,9 +219,20 @@ def extract_section(
     k = max(1, int(closing_kernel))
     if k % 2 == 0:
         k += 1
+    # At artificial crop edges, allow dilation into blank space before erosion.
+    # Otherwise closing can extend a wall to the crop edge by the kernel radius.
+    pad = k // 2
+    left = pad if x0 > math.floor(axis_x) else 0
+    top = pad if y0 > 0 else 0
+    work = roi
+    if crop is not None and pad:
+        work = cv2.copyMakeBorder(
+            roi, top, pad if y1 < height else 0, left, pad if x1 < width else 0,
+            cv2.BORDER_CONSTANT, value=0,
+        )
     closed = cv2.morphologyEx(
-        roi, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
-    )
+        work, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    )[top : top + roi.shape[0], left : left + roi.shape[1]]
     warnings: list[str] = []
 
     # Flood-fill exterior background from a padded border; enclosed regions are candidates.
@@ -281,9 +292,9 @@ def extract_section(
         # Trace long inner/outer outlines separately. This handles drawings where a
         # rim or foot is open by a pixel, and discards short hatch marks and labels.
         line_source = closed.copy()
-        line_source[:, :3] = (
-            0  # remove the long axis stroke and antialiased edge pixels
-        )
+        # Only mask the part of the axis stroke still inside the cropped image.
+        axis_end = max(0, math.floor(axis_x) + 3 - x0)
+        line_source[:, :axis_end] = 0
         line_labels = np.asarray(label(line_source > 0, connectivity=2))  # type: ignore[no-untyped-call]
         line_props = regionprops(line_labels)  # type: ignore[no-untyped-call]
         min_span = max(8, int(roi.shape[0] * 0.20))

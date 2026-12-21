@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from doki.analysis.core import Profiles, compute_volumes, extract_profiles, visualize
 from doki.analysis.visualization import detection_overlay
 from doki.cli import AnalysisOutput
+from doki.gui.helpers import outer_volume
 from doki.gui.profile_editor import ProfileEditorDialog
 
 if TYPE_CHECKING:
@@ -224,7 +225,7 @@ def _refresh_result(self: MainWindow) -> None:
         f"\u5668\u9ad8: {result['vessel_height']:.2f} {length}\n"
         f"\u53e3\u5f84: {result['mouth_diameter']:.2f} {length}\n"
         f"\u6700\u5927\u5f84: {result['maximum_diameter']:.2f} {length}\n"
-        f"\u5168\u5916\u5f62\u4f53\u7a4d: {capacity + wall:.2f} {unit}\n"
+        f"全外形体積: {outer_volume(result, scaled=scale is not None):.2f} {unit}\n"
         f"\u30d1\u30c3\u30d7\u30b9\u691c\u7b97: {pappus:.2f} {unit} "
         f"({result['pappus_difference_percent']:.2f}%)\n"
         f"\u9069\u7528\u30b9\u30b1\u30fc\u30eb: {scale_text}"

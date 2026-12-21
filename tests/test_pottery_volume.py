@@ -152,6 +152,50 @@ def test_synthetic_capacity_and_wall_volume_within_five_percent(image_factory, t
     assert result["pappus_difference_percent"] < 5
 
 
+@pytest.mark.parametrize("left", [181, 182, 231, 232, 233, 234])
+def test_line_crop_only_removes_axis_columns(tmp_path, left):
+    path = tmp_path / "cylinder.png"
+    write_image(path, cylinder_shell())
+    output = analyze_detailed(
+        AnalysisParams(path, axis_x=180, profile_mode="lines", crop=(left, 0, 260, 260))
+    )
+    assert output.result["capacity"] == pytest.approx(math.pi * 54**2 * 160, rel=0.01)
+    assert output.result["wall_volume"] == pytest.approx(
+        math.pi * (64**2 - 54**2) * 160, rel=0.01
+    )
+
+
+@pytest.mark.parametrize("scale", [None, 0.5])
+def test_outer_volume_uses_full_height_in_results_and_exports(tmp_path, qt_app, scale):
+    from doki.gui.window.main import MainWindow
+    from doki.gui.workers import AnalysisFinished
+
+    path = tmp_path / "cylinder.png"
+    write_image(path, cylinder_shell())
+    window = MainWindow(path)
+    try:
+        for level in (45, 125, 205):
+            params = AnalysisParams(path, scale_mm_per_px=scale, liquid_level_y=level)
+            output = analyze_detailed(params)
+            result = output.result
+            if level == 45:
+                expected = result["capacity"] + result["wall_volume"]
+            assert result["outer_volume"] == pytest.approx(expected)
+            if scale is not None:
+                assert result["outer_volume_ml"] == pytest.approx(expected / 1000)
+                assert result["outer_volume_cm3"] == result["outer_volume_ml"]
+            expected_text = f"{expected / (1000 if scale is not None else 1):.2f}"
+            window._analysis_finished(AnalysisFinished(window.analysis_generation, output))
+            assert f"全外形体積: {expected_text} " in window.details_label.text()
+            assert window.history[-1]["全外形体積"] == expected_text
+            assert build_tsv_row(window.last_info).split("\t")[6] == expected_text
+            assert f"全外形体積\t{expected_text}\t" in build_tsv_table(window.last_info)
+        assert result["capacity"] == 0
+    finally:
+        window.close()
+        window.deleteLater()
+
+
 def test_scale_conversion_is_cubic_and_reports_ml():
     """One mm per pixel reports cubic millimetres and millilitres."""
     image = cylinder_shell()

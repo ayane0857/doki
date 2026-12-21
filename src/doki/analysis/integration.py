@@ -30,6 +30,7 @@ class VolumeResult(TypedDict):
     liquid_level_y_px: float
     capacity: float
     wall_volume: float
+    outer_volume: float
     pappus_wall_volume: float
     pappus_difference_percent: float
     section_area: float
@@ -39,6 +40,8 @@ class VolumeResult(TypedDict):
     capacity_ml: NotRequired[float]
     wall_volume_cm3: NotRequired[float]
     wall_volume_ml: NotRequired[float]
+    outer_volume_cm3: NotRequired[float]
+    outer_volume_ml: NotRequired[float]
     pappus_wall_volume_cm3: NotRequired[float]
     pappus_wall_volume_ml: NotRequired[float]
 
@@ -106,6 +109,7 @@ def compute_volumes(
             rin_fill = np.r_[_profile_at(y, rin, level), rin_fill]
         capacity_px3 = math.pi * float(np.trapezoid(rin_fill**2, y_fill))
     wall_px3 = math.pi * float(np.trapezoid(rout**2 - rin**2, y))
+    outer_px3 = math.pi * float(np.trapezoid(rout**2, y))
 
     section_polygon = profile_section_polygon(profiles, axis_x)
     area_px2 = float(section_polygon.area)
@@ -129,6 +133,7 @@ def compute_volumes(
         "liquid_level_y_px": level,
         "capacity": capacity_px3 * volume_scale,
         "wall_volume": wall_px3 * volume_scale,
+        "outer_volume": outer_px3 * volume_scale,
         "pappus_wall_volume": pappus_px3 * volume_scale,
         "pappus_difference_percent": diff_pct,
         "section_area": area_px2 * px_scale**2,
@@ -138,6 +143,7 @@ def compute_volumes(
     if mm_per_px is not None:
         volume_ml = capacity_px3 * volume_scale / 1000.0
         wall_ml = wall_px3 * volume_scale / 1000.0
+        outer_ml = outer_px3 * volume_scale / 1000.0
         pappus_ml = pappus_px3 * volume_scale / 1000.0
         result.update(
             {
@@ -145,6 +151,8 @@ def compute_volumes(
                 "capacity_ml": volume_ml,
                 "wall_volume_cm3": wall_ml,
                 "wall_volume_ml": wall_ml,
+                "outer_volume_cm3": outer_ml,
+                "outer_volume_ml": outer_ml,
                 "pappus_wall_volume_cm3": pappus_ml,
                 "pappus_wall_volume_ml": pappus_ml,
             }

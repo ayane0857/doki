@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from doki.gui.helpers import (
     Result,
+    outer_volume,
 )
 
 if TYPE_CHECKING:
@@ -165,7 +166,7 @@ def _history_row(self: MainWindow, result: Result, path: Path) -> dict[str, str]
         "\u6700\u5927\u5f84": f"{result['maximum_diameter']:.2f}",
         "\u5185\u8154\u5bb9\u91cf": f"{capacity:.2f}",
         "\u5668\u58c1\u4f53\u7a4d": f"{wall:.2f}",
-        "\u5168\u5916\u5f62\u4f53\u7a4d": f"{capacity + wall:.2f}",
+        "全外形体積": f"{outer_volume(result, scaled=is_mm):.2f}",
         "\u30d1\u30c3\u30d7\u30b9\u691c\u7b97": f"{pappus:.2f}",
         "\u30d1\u30c3\u30d7\u30b9\u5dee (%)": f"{result['pappus_difference_percent']:.2f}",
         "\u5bf8\u6cd5\u5358\u4f4d": str(result["units"]["length"]),
