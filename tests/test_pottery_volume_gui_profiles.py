@@ -151,3 +151,39 @@ def test_auto_profile_button_replaces_edits_and_can_be_undone(
     assert dialog.baseline_inner[0] == pytest.approx(8.0)
     assert dialog.inner_values[0] == pytest.approx(10.0)
     dialog.close()
+
+
+@pytest.mark.parametrize("edit", ["table", "drag", "insert"])
+def test_editing_one_radius_preserves_other_controls_and_precision(qt_app, edit):
+    image = np.full((200, 180), 255, dtype=np.uint8)
+    y = np.arange(20.0, 181.0)
+    inner = np.full(y.size, 24.0)
+    outer = 33.12345 + np.sin(y)
+    profiles = Profiles(y, inner, outer, 20, 180, 20)
+    dialog = ProfileEditorDialog(profiles, image, 90, None)
+    try:
+        if edit == "table":
+            dialog.table.item(20, 1).setText("26.00")
+        elif edit == "drag":
+            dialog.show()
+            qt_app.processEvents()
+            canvas = dialog.canvas
+            start = canvas._screen(24, dialog.sample_y[20]).toPoint()
+            end = start + QPoint(2, 0)
+            QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)
+            QTest.mouseMove(canvas, end)
+            QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=end)
+        else:
+            dialog._add_control_point(100, 26, True)
+        assert dialog.edited_inner_indices == {20}
+        assert not dialog.edited_outer_indices
+        dialog.accept()
+        corrected = dialog.corrected_profiles
+        assert corrected.r_in_px[int(dialog.sample_y[20] - 20)] == pytest.approx(26)
+        np.testing.assert_allclose(
+            np.interp(dialog.sample_y, y, corrected.r_in_px), dialog.canvas.inner
+        )
+        np.testing.assert_array_equal(corrected.r_out_px, outer)
+    finally:
+        dialog.close()
+        dialog.deleteLater()

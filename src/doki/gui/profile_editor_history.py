@@ -17,7 +17,6 @@ _MAX_UNDO = 200
 @dataclass(eq=False)
 class _EditorSnapshot:
     samples: tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]
-    edits: tuple[set[int], set[int]]
     axis_x: float
     baseline: tuple[np.ndarray, np.ndarray, np.ndarray]
     profiles: Profiles
@@ -32,7 +31,6 @@ class _EditorSnapshot:
                 editor.original_inner_values.copy(),
                 editor.original_outer_values.copy(),
             ),
-            (editor.edited_inner_indices.copy(), editor.edited_outer_indices.copy()),
             editor.axis_x,
             (editor.baseline_y.copy(), editor.baseline_inner.copy(), editor.baseline_outer.copy()),
             editor.corrected_profiles,
@@ -42,7 +40,6 @@ class _EditorSnapshot:
         return (
             self.axis_x == other.axis_x
             and self.profiles is other.profiles
-            and self.edits == other.edits
             and all(
                 np.array_equal(a, b)
                 for a, b in zip(
@@ -59,9 +56,6 @@ class _EditorSnapshot:
             editor.original_inner_values,
             editor.original_outer_values,
         ) = (values.copy() for values in self.samples)
-        editor.edited_inner_indices, editor.edited_outer_indices = (
-            indices.copy() for indices in self.edits
-        )
         editor.axis_x = self.axis_x
         editor.baseline_y, editor.baseline_inner, editor.baseline_outer = (
             values.copy() for values in self.baseline
