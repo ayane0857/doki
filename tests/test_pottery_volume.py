@@ -511,6 +511,19 @@ def test_liquid_level_rejects_non_finite_values(liquid_level_y):
         extract_profiles(section, 180, liquid_level_y=liquid_level_y)
 
 
+def test_decoder_exception_is_reported_as_an_image_error(tmp_path, monkeypatch):
+    path = tmp_path / "broken.png"
+    path.write_bytes(b"invalid image")
+
+    def fail_decode(*args):
+        raise cv2.error("decode failed")
+
+    monkeypatch.setattr(cv2, "imdecode", fail_decode)
+    with pytest.raises(ValueError, match="画像を読み込めません") as exc:
+        read_image(path)
+    assert isinstance(exc.value.__cause__, cv2.error)
+
+
 def test_read_and_write_image_unicode_path(tmp_path: Path):
     """Writing and reading images using non-ASCII paths must succeed on Windows."""
     japanese_dir = tmp_path / "土器実測図_テスト出力"

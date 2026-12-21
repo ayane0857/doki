@@ -20,6 +20,41 @@ from doki.gui.window.main import HistoryTable, MainWindow
 from doki.gui.workers import AnalysisFinished, WorkerFailed
 
 
+@pytest.mark.parametrize("action", ["preview", "measure_scale"])
+def test_empty_image_shows_local_read_error(tmp_path, qt_widget, monkeypatch, action):
+    from PySide6.QtWidgets import QMessageBox
+
+    path = tmp_path / "empty.png"
+    path.touch()
+    window = MainWindow(path)
+    qt_widget(window)
+    messages = []
+    for method in ("critical", "warning"):
+        monkeypatch.setattr(QMessageBox, method, lambda *args: messages.append(args[-1]))
+    if action == "preview":
+        window.preview(window.image_edit, "土器画像")
+    else:
+        window.measure_scale()
+    assert messages == [f"画像ファイルが空です: {path}"]
+
+
+def test_license_dialog_finds_repository_file(qt_widget, monkeypatch):
+    from PySide6.QtWidgets import QDialog, QMessageBox, QTextBrowser
+
+    window = MainWindow(None)
+    qt_widget(window)
+    shown = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: pytest.fail(str(args)))
+    monkeypatch.setattr(
+        QDialog, "exec", lambda dialog: shown.append(dialog.findChild(QTextBrowser).toPlainText())
+    )
+    window.show_license()
+    license_text = (Path(__file__).parents[1] / "THIRD_PARTY_LICENSES.txt").read_text(
+        encoding="utf-8"
+    )
+    assert shown == [license_text]
+
+
 def test_advanced_settings_group_expands_and_collapses(qt_widget):
     from PySide6.QtWidgets import QGroupBox
 

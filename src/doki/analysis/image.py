@@ -89,8 +89,14 @@ def read_image(path: Path) -> np.ndarray:
     """Read a BGR image from a Unicode path, compositing transparent PNGs on white."""
     try:
         encoded = np.fromfile(path, dtype=np.uint8)
-    except OSError as exc:
+        if encoded.size == 0:
+            raise ValueError(f"画像ファイルが空です: {path}")
+        return _decode_image(encoded, path)
+    except (OSError, cv2.error, Image.DecompressionBombError) as exc:
         raise ValueError(f"画像を読み込めません: {path}") from exc
+
+
+def _decode_image(encoded: np.ndarray, path: Path) -> np.ndarray:
     if encoded[:8].tobytes() == b"\x89PNG\r\n\x1a\n":
         png = cv2.imdecode(encoded, cv2.IMREAD_UNCHANGED)
         if png is not None and png.ndim == 3 and png.shape[2] == 4:

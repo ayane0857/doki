@@ -202,7 +202,7 @@ def show_history(self: MainWindow) -> None:
 def show_license(self: MainWindow) -> None:
     meipass = getattr(sys, "_MEIPASS", None)
     candidates = [Path(meipass) / "THIRD_PARTY_LICENSES.txt"] if meipass else []
-    candidates.append(Path(__file__).resolve().parents[3] / "THIRD_PARTY_LICENSES.txt")
+    candidates.append(Path(__file__).resolve().parents[4] / "THIRD_PARTY_LICENSES.txt")
     path = next((item for item in candidates if item.is_file()), None)
     if path is None:
         QMessageBox.critical(
