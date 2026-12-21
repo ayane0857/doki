@@ -80,6 +80,16 @@ def qt_widget(qt_app: QApplication) -> Iterator[Callable[[QWidget], None]]:
     qt_app.processEvents()
 
 
+@pytest.mark.parametrize("name", ["drawing.png", "scale.png"])
+def test_gui_rejects_json_overwriting_either_image(tmp_path, name, qt_widget):
+    window = MainWindow(tmp_path / "drawing.png")
+    qt_widget(window)
+    window.scale_image_edit.setText(str(tmp_path / "scale.png"))
+    window.json_edit.setText(str(tmp_path / name))
+    with pytest.raises(ValueError, match="重複"):
+        window._analysis_params()
+
+
 def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget):
     window = MainWindow(None)
     qt_widget(window)

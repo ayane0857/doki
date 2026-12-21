@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from doki.analysis.core import parse_crop, parse_points
+from doki.analysis.pipeline import validate_output_paths
 from doki.cli import AnalysisParams
 from doki.gui.workers import (
     AnalysisFinished,
@@ -80,7 +81,7 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
         raise ValueError(str(exc)) from exc
     debug_text = self.debug_edit.text().strip()
     json_text = self.json_edit.text().strip()
-    return AnalysisParams(
+    params = AnalysisParams(
         input_path=Path(image),
         scale_mm_per_px=scale_mm_per_px,
         scale_bar_px=scale_bar_px,
@@ -98,6 +99,9 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
         debug_dir=Path(debug_text) if debug_text else None,
         json_out=Path(json_text) if json_text else None,
     )
+    scale_image = self.scale_image_edit.text().strip().strip('"')
+    validate_output_paths(params, Path(scale_image) if scale_image else None)
+    return params
 
 
 def calculate(self: MainWindow) -> None:

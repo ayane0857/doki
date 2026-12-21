@@ -165,6 +165,42 @@ def test_scale_conversion_is_cubic_and_reports_ml():
     assert result["capacity_ml"] == pytest.approx(result["capacity_cm3"])
 
 
+@pytest.mark.parametrize(
+    "source,option",
+    [
+        ("cylinder.png", "--json-out"),
+        ("detection_overlay.png", "--debug-dir"),
+        ("section_mask.png", "--debug-dir"),
+        ("section_closed.png", "--debug-dir"),
+        ("profiles.png", "--debug-dir"),
+    ],
+)
+def test_cli_rejects_output_overwriting_input(tmp_path, source, option, capsys):
+    path = tmp_path / source
+    write_image(path, cylinder_shell())
+    before = path.read_bytes()
+    output = path if option == "--json-out" else tmp_path
+    assert main([str(path), option, str(output)]) == 2
+    assert "重複" in capsys.readouterr().err
+    assert path.read_bytes() == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_output_aliases_are_checked_before_writing(tmp_path: Path):
+    path = tmp_path / "cylinder.png"
+    write_image(path, cylinder_shell())
+    alias = tmp_path / "alias.json"
+    alias.hardlink_to(path)
+    with pytest.raises(ValueError, match="重複"):
+        analyze_detailed(AnalysisParams(path, json_out=alias))
+    debug_dir = tmp_path / "out"
+    with pytest.raises(ValueError, match="重複"):
+        analyze_detailed(
+            AnalysisParams(path, json_out=debug_dir / "profiles.png", debug_dir=debug_dir)
+        )
+    assert not debug_dir.exists()
+
+
 def test_analysis_params_preserve_baseline_numeric_results(tmp_path: Path):
     """The structured API retains the former integration's values within tight tolerance."""
     image_path = tmp_path / "cylinder.png"

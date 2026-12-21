@@ -10,6 +10,12 @@ import numpy as np
 from doki.analysis.image import SectionResult, write_image
 from doki.analysis.profiles import Profiles
 
+OVERLAY_NAME = "detection_overlay.png"
+SECTION_NAME = "section_mask.png"
+CLOSED_NAME = "section_closed.png"
+PROFILES_NAME = "profiles.png"
+DEBUG_FILENAMES = (OVERLAY_NAME, SECTION_NAME, CLOSED_NAME, PROFILES_NAME)
+
 
 def detection_overlay(
     image: np.ndarray,
@@ -71,10 +77,10 @@ def visualize(
 
     debug_dir.mkdir(parents=True, exist_ok=True)
     overlay = detection_overlay(image, axis_x, section, profiles)
-    write_image(debug_dir / "detection_overlay.png", overlay)
-    write_image(debug_dir / "section_mask.png", section.mask)
+    write_image(debug_dir / OVERLAY_NAME, overlay)
+    write_image(debug_dir / SECTION_NAME, section.mask)
     if section.closed_mask is not None:
-        write_image(debug_dir / "section_closed.png", section.closed_mask)
+        write_image(debug_dir / CLOSED_NAME, section.closed_mask)
 
     factor = scale if scale is not None else 1.0
     axis_label = "radius (mm)" if scale is not None else "radius (px)"
@@ -97,5 +103,5 @@ def visualize(
     ax.grid(True, alpha=0.3)
     ax.legend()
     fig.tight_layout()
-    fig.savefig(debug_dir / "profiles.png")
+    fig.savefig(debug_dir / PROFILES_NAME)
     plt.close(fig)
