@@ -89,8 +89,14 @@ def read_image(path: Path) -> np.ndarray:
     """Read a BGR image from a Unicode path, compositing transparent PNGs on white."""
     try:
         encoded = np.fromfile(path, dtype=np.uint8)
-    except OSError as exc:
+        if encoded.size == 0:
+            raise ValueError(f"画像ファイルが空です: {path}")
+        return _decode_image(encoded, path)
+    except (OSError, cv2.error, Image.DecompressionBombError) as exc:
         raise ValueError(f"画像を読み込めません: {path}") from exc
+
+
+def _decode_image(encoded: np.ndarray, path: Path) -> np.ndarray:
     if encoded[:8].tobytes() == b"\x89PNG\r\n\x1a\n":
         png = cv2.imdecode(encoded, cv2.IMREAD_UNCHANGED)
         if png is not None and png.ndim == 3 and png.shape[2] == 4:
@@ -219,9 +225,20 @@ def extract_section(
     k = max(1, int(closing_kernel))
     if k % 2 == 0:
         k += 1
+    # At artificial crop edges, allow dilation into blank space before erosion.
+    # Otherwise closing can extend a wall to the crop edge by the kernel radius.
+    pad = k // 2
+    left = pad if x0 > math.floor(axis_x) else 0
+    top = pad if y0 > 0 else 0
+    work = roi
+    if crop is not None and pad:
+        work = cv2.copyMakeBorder(
+            roi, top, pad if y1 < height else 0, left, pad if x1 < width else 0,
+            cv2.BORDER_CONSTANT, value=0,
+        )
     closed = cv2.morphologyEx(
-        roi, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
-    )
+        work, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+    )[top : top + roi.shape[0], left : left + roi.shape[1]]
     warnings: list[str] = []
 
     # Flood-fill exterior background from a padded border; enclosed regions are candidates.
@@ -281,9 +298,9 @@ def extract_section(
         # Trace long inner/outer outlines separately. This handles drawings where a
         # rim or foot is open by a pixel, and discards short hatch marks and labels.
         line_source = closed.copy()
-        line_source[:, :3] = (
-            0  # remove the long axis stroke and antialiased edge pixels
-        )
+        # Only mask the part of the axis stroke still inside the cropped image.
+        axis_end = max(0, math.floor(axis_x) + 3 - x0)
+        line_source[:, :axis_end] = 0
         line_labels = np.asarray(label(line_source > 0, connectivity=2))  # type: ignore[no-untyped-call]
         line_props = regionprops(line_labels)  # type: ignore[no-untyped-call]
         min_span = max(8, int(roi.shape[0] * 0.20))

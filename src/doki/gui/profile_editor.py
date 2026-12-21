@@ -177,27 +177,52 @@ class ProfileEditorDialog(QDialog):
         self.outer_values = profiles.r_out_px[sample_indices].copy()
         self.original_inner_values = self.inner_values.copy()
         self.original_outer_values = self.outer_values.copy()
-        self.edited_inner_indices: set[int] = set()
-        self.edited_outer_indices: set[int] = set()
+
+    @property
+    def edited_inner_indices(self) -> set[int]:
+        return set(np.flatnonzero(self.inner_values != self.original_inner_values).tolist())
+
+    @property
+    def edited_outer_indices(self) -> set[int]:
+        return set(np.flatnonzero(self.outer_values != self.original_outer_values).tolist())
+
+    def _profiles_for_controls(self, inner: np.ndarray, outer: np.ndarray) -> Profiles:
+        # Unmoved controls anchor a zero delta on both sides of a local edit.
+        corrected_inner = self.baseline_inner + np.interp(
+            self.baseline_y, self.sample_y, inner - self.original_inner_values
+        )
+        corrected_outer = self.baseline_outer + np.interp(
+            self.baseline_y, self.sample_y, outer - self.original_outer_values
+        )
+        return apply_profile_overrides(
+            self.corrected_profiles,
+            corrected_inner,
+            corrected_outer,
+            ["断面プロファイルを手動補正しました。"],
+        )
+
+    def _update_canvas(self) -> None:
+        self.canvas.set_profiles(
+            self.sample_y,
+            self.inner_values,
+            self.outer_values,
+            preview=self._profiles_for_controls(self.inner_values, self.outer_values),
+        )
 
     def _refresh_profiles(self) -> None:
-        self.canvas.y_min = float(self.corrected_profiles.top_y_px)
-        self.canvas.y_max = float(self.corrected_profiles.bottom_y_px)
-        self.canvas.set_profiles(self.sample_y, self.inner_values, self.outer_values)
+        self._update_canvas()
         self._populate_table()
 
     def _table_values(self) -> tuple[np.ndarray, np.ndarray]:
-        inner_values: list[float] = []
-        outer_values: list[float] = []
-        for row in range(self.table.rowCount()):
-            inner_item = self.table.item(row, 1)
-            outer_item = self.table.item(row, 2)
-            if inner_item is None or outer_item is None:
-                raise ValueError("輪郭の入力欄を確認してください。")
-            inner_values.append(float(inner_item.text()))
-            outer_values.append(float(outer_item.text()))
-        inner = np.asarray(inner_values)
-        outer = np.asarray(outer_values)
+        # Display rounding must not change untouched controls or dragged subpixels.
+        inner, outer = self.inner_values.copy(), self.outer_values.copy()
+        for column, values in ((1, inner), (2, outer)):
+            for row, value in enumerate(values):
+                item = self.table.item(row, column)
+                if item is None:
+                    raise ValueError("輪郭の入力欄を確認してください。")
+                if item.text() != f"{value:.2f}":
+                    values[row] = float(item.text())
         return inner, outer
 
     def _populate_table(self) -> None:
@@ -238,18 +263,21 @@ class ProfileEditorDialog(QDialog):
         else:
             index = int(np.searchsorted(self.sample_y, y))
             new_y = np.insert(self.sample_y, index, y)
+            baseline_inner_at_y = float(np.interp(y, self.baseline_y, self.baseline_inner))
+            baseline_outer_at_y = float(np.interp(y, self.baseline_y, self.baseline_outer))
+            # Preserve the other surface's interpolated correction when splitting a span.
             self.inner_values = np.insert(
                 self.inner_values,
                 index,
-                np.interp(y, self.sample_y, self.inner_values),
+                baseline_inner_at_y
+                + np.interp(y, self.sample_y, self.inner_values - self.original_inner_values),
             )
             self.outer_values = np.insert(
                 self.outer_values,
                 index,
-                np.interp(y, self.sample_y, self.outer_values),
+                baseline_outer_at_y
+                + np.interp(y, self.sample_y, self.outer_values - self.original_outer_values),
             )
-            baseline_inner_at_y = float(np.interp(y, self.baseline_y, self.baseline_inner))
-            baseline_outer_at_y = float(np.interp(y, self.baseline_y, self.baseline_outer))
             self.original_inner_values = np.insert(
                 self.original_inner_values, index, baseline_inner_at_y
             )
@@ -257,21 +285,11 @@ class ProfileEditorDialog(QDialog):
                 self.original_outer_values, index, baseline_outer_at_y
             )
             self.sample_y = new_y
-            # 挿入で後ろへずれた「編集済み」インデックスを補正する
-            self.edited_inner_indices = {
-                i + 1 if i >= index else i for i in self.edited_inner_indices
-            }
-            self.edited_outer_indices = {
-                i + 1 if i >= index else i for i in self.edited_outer_indices
-            }
         if is_inner:
             self.inner_values[index] = min(radius, self.outer_values[index] - 0.25)
-            self.edited_inner_indices.add(index)
         else:
             self.outer_values[index] = max(radius, self.inner_values[index] + 0.25)
-            self.edited_outer_indices.add(index)
-        self._populate_table()
-        self.canvas.set_profiles(self.sample_y, self.inner_values, self.outer_values)
+        self._refresh_profiles()
         self._commit()
 
     def _table_changed(self, _row: int, _column: int) -> None:
@@ -283,41 +301,11 @@ class ProfileEditorDialog(QDialog):
             return
         if np.any(inner < 0) or np.any(outer <= inner):
             return
-        if _column == 1:
-            self.edited_inner_indices.update(
-                index
-                for index, (before, after) in enumerate(
-                    zip(self.original_inner_values, inner, strict=False)
-                )
-                if before != after
-            )
-        if _column == 2:
-            self.edited_outer_indices.update(
-                index
-                for index, (before, after) in enumerate(
-                    zip(self.original_outer_values, outer, strict=False)
-                )
-                if before != after
-            )
         self.inner_values, self.outer_values = inner, outer
-        self.canvas.set_profiles(self.sample_y, inner, outer)
+        self._update_canvas()
         self._commit()
 
     def _canvas_changed(self, inner: np.ndarray, outer: np.ndarray) -> None:
-        self.edited_inner_indices.update(
-            index
-            for index, (before, after) in enumerate(
-                zip(self.original_inner_values, inner, strict=False)
-            )
-            if before != after
-        )
-        self.edited_outer_indices.update(
-            index
-            for index, (before, after) in enumerate(
-                zip(self.original_outer_values, outer, strict=False)
-            )
-            if before != after
-        )
         self.table.blockSignals(True)
         for row, (inner_value, outer_value) in enumerate(zip(inner, outer, strict=False)):
             inner_item = self.table.item(row, 1)
@@ -328,6 +316,7 @@ class ProfileEditorDialog(QDialog):
                 outer_item.setText(f"{outer_value:.2f}")
         self.table.blockSignals(False)
         self.inner_values, self.outer_values = inner, outer
+        self._update_canvas()
 
     def _axis_changed(self, axis_x: float) -> None:
         self.axis_x = axis_x
@@ -339,47 +328,7 @@ class ProfileEditorDialog(QDialog):
                 raise ValueError("半径は有限の数値で入力してください。")
             if np.any(inner < 0) or np.any(outer <= inner):
                 raise ValueError("外面半径は内面半径より大きくしてください。")
-            y_px = self.baseline_y
-
-            def apply_deltas(
-                baseline: np.ndarray,
-                edited_indices: set[int],
-                control_values: np.ndarray,
-                original_control_values: np.ndarray,
-            ) -> np.ndarray:
-                if not edited_indices:
-                    return baseline.copy()
-                edit_indices = sorted(edited_indices)
-                edit_y = self.sample_y[edit_indices]
-                edit_delta = control_values[edit_indices] - original_control_values[edit_indices]
-                delta = np.interp(
-                    y_px,
-                    edit_y,
-                    edit_delta,
-                    left=edit_delta[0],
-                    right=edit_delta[-1],
-                )
-                corrected = baseline + delta
-                return np.where(corrected < 0, 0.0, corrected)
-
-            corrected_inner = apply_deltas(
-                self.baseline_inner,
-                self.edited_inner_indices,
-                inner,
-                self.original_inner_values,
-            )
-            corrected_outer = apply_deltas(
-                self.baseline_outer,
-                self.edited_outer_indices,
-                outer,
-                self.original_outer_values,
-            )
-            self.corrected_profiles = apply_profile_overrides(
-                self.corrected_profiles,
-                corrected_inner,
-                corrected_outer,
-                ["断面プロファイルを手動補正しました。"],
-            )
+            self.corrected_profiles = self._profiles_for_controls(inner, outer)
         except (ValueError, TypeError) as exc:
             QMessageBox.warning(self, "入力を確認してください", str(exc))
             return

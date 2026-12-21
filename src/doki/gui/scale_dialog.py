@@ -244,7 +244,7 @@ class ScaleCalibrationDialog(QDialog):
             self.bar_combo.setCurrentIndex(index)
 
     def _selected_points(self) -> list[tuple[float, float]]:
-        if len(self.canvas.manual_points) == 2:
+        if self.canvas.manual_points:
             return list(self.canvas.manual_points)
         index = self.bar_combo.currentIndex()
         if 0 <= index < len(self.bars):
@@ -256,7 +256,11 @@ class ScaleCalibrationDialog(QDialog):
         points = self._selected_points()
         if len(points) != 2:
             self.readout.setText("線の長さ: 未選択\n換算値: —")
-            self.status.setText("候補線を選ぶか、線の両端を指定してください。")
+            self.status.setText(
+                "もう一方の端点を指定してください。"
+                if points
+                else "候補線を選ぶか、線の両端を指定してください。"
+            )
             return
         pixels = pixel_distance(points[0], points[1])
         unit_scale = {"mm": 1.0, "cm": 10.0, "m": 1000.0}[self.unit_combo.currentText()]

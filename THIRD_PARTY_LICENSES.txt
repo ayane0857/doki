@@ -73,6 +73,10 @@ PySide6
   License: LGPL-3.0-only / GPL-3.0-only / commercial license
   https://doc.qt.io/qtforpython-6/licenses.html
 
+Sigstore Python
+  License: Apache-2.0
+  https://github.com/sigstore/sigstore-python
+
 PyInstaller
   Build tool; runtime exception in the PyInstaller license permits creation
   and distribution of applications bundled with its bootloader.

@@ -9,10 +9,11 @@ from typing import Any
 import cv2
 import numpy as np
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QWidget
 
 from doki.analysis.image import binarize_image, remove_small_components
+from doki.analysis.profiles import Profiles
 
 _MIN_SCALE = 0.05  # Smallest zoom factor of the canvas.
 _MAX_SCALE = 16.0  # Largest zoom factor of the canvas.
@@ -51,7 +52,7 @@ class ProfileCanvas(QWidget):
     def __init__(
         self,
         image: np.ndarray,
-        profiles: Any,
+        profiles: Profiles,
         axis_x: float,
         sample_y: np.ndarray,
         inner: np.ndarray,
@@ -67,7 +68,7 @@ class ProfileCanvas(QWidget):
         self.sample_y = sample_y
         self.inner = inner.copy()
         self.outer = outer.copy()
-        self.y_px = profiles.y_px
+        self.preview: Profiles | None = profiles
         self.y_min = float(profiles.top_y_px)
         self.y_max = float(profiles.bottom_y_px)
         self.active_point: tuple[int, bool, float] | None = None
@@ -127,10 +128,16 @@ class ProfileCanvas(QWidget):
         sample_y: np.ndarray,
         inner: np.ndarray,
         outer: np.ndarray,
+        *,
+        preview: Profiles | None = None,
     ) -> None:
         self.sample_y = sample_y.copy()
         self.inner = inner.copy()
         self.outer = outer.copy()
+        self.preview = preview
+        if preview is not None:
+            self.y_min = float(preview.top_y_px)
+            self.y_max = float(preview.bottom_y_px)
         self.update()
 
     def set_axis_x(self, axis_x: float) -> None:
@@ -196,21 +203,27 @@ class ProfileCanvas(QWidget):
         painter.setPen(QPen(QColor("#f8fafc"), 1, Qt.PenStyle.DashLine))
         painter.drawLine(round(axis_x), 0, round(axis_x), self.height())
 
-        for values, color in (
-            (self.inner, QColor("#fb923c")),
-            (self.outer, QColor("#38bdf8")),
+        # Draw every row used by the integrator, but only mark draggable controls.
+        preview = self.preview
+        if preview is None:
+            rows, inner, outer = self.sample_y, self.inner, self.outer
+        else:
+            rows, inner, outer = preview.y_px, preview.r_in_px, preview.r_out_px
+        for controls, radii, color in (
+            (self.inner, inner, QColor("#fb923c")),
+            (self.outer, outer, QColor("#38bdf8")),
         ):
-            painter.setPen(QPen(color, 3))
             for side in (-1.0, 1.0):
+                painter.setPen(QPen(color, 3))
                 points = [
                     self._screen(float(radius), float(y), side)
-                    for y, radius in zip(self.sample_y, values, strict=False)
+                    for y, radius in zip(rows, radii, strict=True)
                 ]
-                for start, end in zip(points, points[1:], strict=False):
-                    painter.drawLine(start, end)
+                painter.drawPolyline(QPolygonF(points))
                 painter.setBrush(QColor("#ffffff"))
-                for point in points:
-                    painter.setPen(QPen(color, 2))
+                painter.setPen(QPen(color, 2))
+                for y, radius in zip(self.sample_y, controls, strict=True):
+                    point = self._screen(float(radius), float(y), side)
                     painter.drawEllipse(point, 5, 5)
         painter.end()
 
@@ -290,6 +303,7 @@ class ProfileCanvas(QWidget):
             self.inner[index] = min(radius, self.outer[index] - 0.25)
         else:
             self.outer[index] = max(radius, self.inner[index] + 0.25)
+        self.preview = None
         self.update()
         if self.on_drag:
             self.on_drag(self.inner.copy(), self.outer.copy())

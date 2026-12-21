@@ -20,6 +20,41 @@ from doki.gui.window.main import HistoryTable, MainWindow
 from doki.gui.workers import AnalysisFinished, WorkerFailed
 
 
+@pytest.mark.parametrize("action", ["preview", "measure_scale"])
+def test_empty_image_shows_local_read_error(tmp_path, qt_widget, monkeypatch, action):
+    from PySide6.QtWidgets import QMessageBox
+
+    path = tmp_path / "empty.png"
+    path.touch()
+    window = MainWindow(path)
+    qt_widget(window)
+    messages = []
+    for method in ("critical", "warning"):
+        monkeypatch.setattr(QMessageBox, method, lambda *args: messages.append(args[-1]))
+    if action == "preview":
+        window.preview(window.image_edit, "土器画像")
+    else:
+        window.measure_scale()
+    assert messages == [f"画像ファイルが空です: {path}"]
+
+
+def test_license_dialog_finds_repository_file(qt_widget, monkeypatch):
+    from PySide6.QtWidgets import QDialog, QMessageBox, QTextBrowser
+
+    window = MainWindow(None)
+    qt_widget(window)
+    shown = []
+    monkeypatch.setattr(QMessageBox, "critical", lambda *args: pytest.fail(str(args)))
+    monkeypatch.setattr(
+        QDialog, "exec", lambda dialog: shown.append(dialog.findChild(QTextBrowser).toPlainText())
+    )
+    window.show_license()
+    license_text = (Path(__file__).parents[1] / "THIRD_PARTY_LICENSES.txt").read_text(
+        encoding="utf-8"
+    )
+    assert shown == [license_text]
+
+
 def test_advanced_settings_group_expands_and_collapses(qt_widget):
     from PySide6.QtWidgets import QGroupBox
 
@@ -80,6 +115,16 @@ def qt_widget(qt_app: QApplication) -> Iterator[Callable[[QWidget], None]]:
     qt_app.processEvents()
 
 
+@pytest.mark.parametrize("name", ["drawing.png", "scale.png"])
+def test_gui_rejects_json_overwriting_either_image(tmp_path, name, qt_widget):
+    window = MainWindow(tmp_path / "drawing.png")
+    qt_widget(window)
+    window.scale_image_edit.setText(str(tmp_path / "scale.png"))
+    window.json_edit.setText(str(tmp_path / name))
+    with pytest.raises(ValueError, match="重複"):
+        window._analysis_params()
+
+
 def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget):
     window = MainWindow(None)
     qt_widget(window)
@@ -96,6 +141,64 @@ def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget
     window._analysis_finished(AnalysisFinished(old_analysis_generation, None))
     assert window.current_analysis is None
     assert "古い解析結果を破棄" in window.status.text()
+
+
+def test_changed_settings_invalidate_results_and_pending_exports(tmp_path, qt_widget):
+    from doki.cli import analyze_detailed
+
+    path = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(path)
+    qt_widget(window)
+    window.scale_mode.setCurrentText("mm/px を直接指定")
+    window.direct_edit.setText("0.5")
+    destination = tmp_path / "old.json"
+    window.json_edit.setText(str(destination))
+    pending = AnalysisFinished(window.analysis_generation, analyze_detailed(window._analysis_params()))
+    window.direct_edit.setText("1.0")
+    window._analysis_finished(pending)
+    assert window.current_analysis is None
+    assert not window.history
+    assert not destination.exists()
+
+    window.json_edit.clear()
+    window.preview_checkbox.setChecked(True)
+    result = analyze_detailed(window._analysis_params())
+    window._analysis_finished(AnalysisFinished(window.analysis_generation, result))
+    assert window.preview_dialog is not None
+    assert all(button.isEnabled() for button in window.result_copy_buttons)
+    window.liquid_edit.setText("50")
+    assert window.current_analysis is window.last_info is window.preview_dialog is None
+    assert not window.profile_button.isEnabled()
+    assert not any(button.isEnabled() for button in window.result_copy_buttons)
+    assert len(window.history) == 1
+
+
+@pytest.mark.parametrize("change_input", [False, True])
+def test_debug_images_published_only_for_current_analysis(tmp_path, qt_widget, change_input):
+    from doki.analysis.visualization import DEBUG_FILENAMES
+    from doki.gui.workers import AnalysisWorker
+
+    path = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(path)
+    qt_widget(window)
+    window.debug_edit.setText(str(tmp_path))
+    previous = tmp_path / "section_mask.png"
+    previous.write_bytes(b"previous")
+    worker = AnalysisWorker(window._analysis_params(), window.analysis_generation)
+    finished = []
+    worker.finished.connect(finished.append)
+    worker.run()
+    assert previous.read_bytes() == b"previous"
+    if change_input:
+        window.kernel_spin.setValue(5)
+    window._analysis_finished(finished[0])
+    if change_input:
+        assert list(tmp_path.iterdir()) == [previous]
+        assert previous.read_bytes() == b"previous"
+    else:
+        assert {item.name for item in tmp_path.iterdir()} == set(DEBUG_FILENAMES)
+        assert previous.read_bytes().startswith(b"\x89PNG")
+        assert window.current_analysis.params.debug_dir == tmp_path
 
 
 def test_analysis_preview_checkbox_shows_annotated_image(
@@ -292,9 +395,9 @@ def test_profile_edit_recomputes_height_calibration_after_axis_change(
         profiles=original_profiles,
         mm_per_px=2.0,
     )
-    window.current_analysis = output
     window.image_edit.setText(str(image_path))
     window.axis_edit.setText("30.00")
+    window.current_analysis = output
     window._refresh_result = lambda: None
     captured_scales = []
 
@@ -326,6 +429,9 @@ def test_profile_edit_recomputes_height_calibration_after_axis_change(
     assert output.result["mm_per_px"] == pytest.approx(120.0 / 90.0)
     assert output.result["vessel_height"] == pytest.approx(120.0)
     assert window.axis_edit.text() == "40.00"
+    assert window.current_analysis is output
+    assert output.result["top_y_px"] == 10
+    assert output.result["bottom_y_px"] == 100
     assert output.warnings.count("既存の注意") == 1
     assert "補間警告" in output.warnings
     assert len(output.warnings) == 3
@@ -369,8 +475,8 @@ def test_automatic_profile_regeneration_uses_original_contour_mask(
         profiles=profiles,
         mm_per_px=None,
     )
-    window.current_analysis = output
     window.image_edit.setText(str(image_path))
+    window.current_analysis = output
     captured_masks: list[np.ndarray] = []
 
     class DialogStub:
@@ -427,9 +533,9 @@ def test_profile_edit_discards_stale_dialog_results(
         profiles=profiles,
         mm_per_px=None,
     )
-    window.current_analysis = output
     window.image_edit.setText(str(image_path))
     window.axis_edit.setText("30.00")
+    window.current_analysis = output
     compute_called = False
 
     class DialogStub:
@@ -561,6 +667,30 @@ def test_scale_dialog_keeps_applied_pair_until_label_is_explicitly_changed(monke
     assert dialog.unit_combo.currentText() == "cm"
     assert dialog.bars == [bar_10cm, bar_5cm]
     assert dialog.bar_combo.currentIndex() == 0
+
+
+def test_single_manual_endpoint_cannot_confirm_a_detected_bar(monkeypatch, qt_widget):
+    from PySide6.QtWidgets import QDialog, QMessageBox
+
+    from doki.gui.scale_dialog import ScaleCalibrationDialog
+    from doki.scale.models import ScaleBarCandidate
+
+    bar = ScaleBarCandidate(30, 80, 230, 80, 1.0, 2)
+    path = Path(__file__).parent / "fixtures/scale_image.png"
+    dialog = ScaleCalibrationDialog(path, [], [bar], 100, None)
+    qt_widget(dialog)
+    messages = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: messages.append(args))
+    dialog.canvas.manual_points = [(20, 30)]
+    dialog._update_readout()
+    assert "未選択" in dialog.readout.text()
+    dialog.accept()
+    assert messages and dialog.result() != QDialog.DialogCode.Accepted
+    assert dialog.mm_per_px is None
+    dialog.canvas.manual_points.append((120, 30))
+    dialog.accept()
+    assert dialog.result() == QDialog.DialogCode.Accepted
+    assert dialog.mm_per_px == 1
 
 
 def test_scale_dialog_offers_keep_current_when_no_ocr_length_matches(qt_widget):

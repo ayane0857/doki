@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import cv2
 import numpy as np
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
@@ -27,6 +27,7 @@ from PySide6.QtWidgets import (
 from doki.analysis.core import Profiles, compute_volumes, extract_profiles, visualize
 from doki.analysis.visualization import detection_overlay
 from doki.cli import AnalysisOutput
+from doki.gui.helpers import outer_volume
 from doki.gui.profile_editor import ProfileEditorDialog
 
 if TYPE_CHECKING:
@@ -224,7 +225,7 @@ def _refresh_result(self: MainWindow) -> None:
         f"\u5668\u9ad8: {result['vessel_height']:.2f} {length}\n"
         f"\u53e3\u5f84: {result['mouth_diameter']:.2f} {length}\n"
         f"\u6700\u5927\u5f84: {result['maximum_diameter']:.2f} {length}\n"
-        f"\u5168\u5916\u5f62\u4f53\u7a4d: {capacity + wall:.2f} {unit}\n"
+        f"全外形体積: {outer_volume(result, scaled=scale is not None):.2f} {unit}\n"
         f"\u30d1\u30c3\u30d7\u30b9\u691c\u7b97: {pappus:.2f} {unit} "
         f"({result['pappus_difference_percent']:.2f}%)\n"
         f"\u9069\u7528\u30b9\u30b1\u30fc\u30eb: {scale_text}"
@@ -358,10 +359,14 @@ def edit_profiles(self: MainWindow) -> None:
     output.profiles = corrected_profiles
     output.params = replace(output.params, axis_x=corrected_axis_x)
     output.mm_per_px = mm_per_px
-    self.axis_edit.setText(f"{corrected_axis_x:.2f}")
+    # Reflect the accepted edit without discarding the result we just recomputed.
+    with QSignalBlocker(self.axis_edit):
+        self.axis_edit.setText(f"{corrected_axis_x:.2f}")
     cast(dict[str, Any], output.result).update(
         cast(dict[str, Any], recomputed),
         axis_x_px=corrected_axis_x,
+        top_y_px=corrected_profiles.top_y_px,
+        bottom_y_px=corrected_profiles.bottom_y_px,
     )
     correction_warning = (
         "\u65ad\u9762\u30d7\u30ed\u30d5\u30a1\u30a4\u30eb\u307e\u305f\u306f"

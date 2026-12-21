@@ -135,6 +135,15 @@ def _include(
     return True
 
 
+def outer_volume(result: Mapping[str, Any], *, scaled: bool) -> float:
+    """Use the full exterior volume, with a fallback for older full-vessel results."""
+    suffix = "_ml" if scaled else ""
+    key = "outer_volume" + suffix
+    if key in result:
+        return float(result[key])
+    return float(result["capacity" + suffix]) + float(result["wall_volume" + suffix])
+
+
 def _item_value(item: TSVItem, context: _OutputContext) -> Any:
     result = cast(Mapping[str, Any], context.result)
     if item.source == "image_name":
@@ -142,9 +151,7 @@ def _item_value(item: TSVItem, context: _OutputContext) -> Any:
     if item.source == "scale":
         return context.scale_value
     if item.source == "outer_volume":
-        if context.is_scaled:
-            return result["capacity_ml"] + result["wall_volume_ml"]
-        return result["capacity"] + result["wall_volume"]
+        return outer_volume(result, scaled=context.is_scaled)
 
     result_key = (
         item.scaled_key if context.is_scaled and item.scaled_key else item.result_key
@@ -262,5 +269,6 @@ __all__ = [
     "TSV_ITEMS",
     "build_tsv_row",
     "build_tsv_table",
+    "outer_volume",
     "pixel_distance",
 ]

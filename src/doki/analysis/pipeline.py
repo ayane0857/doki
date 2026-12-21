@@ -22,7 +22,7 @@ from doki.analysis.image import (
 )
 from doki.analysis.integration import VolumeResult, compute_volumes
 from doki.analysis.profiles import Profiles, extract_profiles
-from doki.analysis.visualization import visualize
+from doki.analysis.visualization import DEBUG_FILENAMES, visualize
 
 
 class AnalysisResult(VolumeResult):
@@ -210,6 +210,28 @@ def resolve_scale(
     return None
 
 
+def validate_output_paths(params: AnalysisParams, scale_image: Path | None = None) -> None:
+    """Reject output collisions, including aliases, before writing any files."""
+    outputs = [params.json_out] if params.json_out is not None else []
+    if params.debug_dir is not None:
+        outputs.extend(params.debug_dir / name for name in DEBUG_FILENAMES)
+    if not outputs:
+        return
+    protected = [params.input_path]
+    if scale_image is not None:
+        protected.append(scale_image)
+    try:
+        for output in outputs:
+            for other in protected:
+                if output.resolve() == other.resolve() or (
+                    output.exists() and other.exists() and output.samefile(other)
+                ):
+                    raise ValueError(f"出力先が入力画像または別の出力先と重複しています: {output}")
+            protected.append(output)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(f"出力先を確認できません: {exc}") from exc
+
+
 def analyze_detailed(params: AnalysisParams) -> AnalysisOutput:
     """Analyze an image from structured inputs and retain its editable state."""
     if params.closing_kernel < 1 or params.min_component_area < 1:
@@ -220,6 +242,7 @@ def analyze_detailed(params: AnalysisParams) -> AnalysisOutput:
         raise ValueError("--smooth-window は奇数か 0 で指定してください")
     if params.profile_mode not in {"auto", "filled", "lines"}:
         raise ValueError("断面モードは auto、filled、lines のいずれかで指定してください")
+    validate_output_paths(params)
     image = read_image(params.input_path)
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     binary, threshold_method = binarize_image(gray, params.adaptive_threshold)

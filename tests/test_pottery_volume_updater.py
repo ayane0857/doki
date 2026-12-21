@@ -6,8 +6,12 @@ import hashlib
 import io
 import urllib.error
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from cryptography import x509
+from sigstore.models import Bundle
+from sigstore.verify import Verifier, policy
 
 import doki.updater as updater
 
@@ -123,6 +127,75 @@ def test_redirect_to_http_is_rejected(monkeypatch) -> None:
         updater.resolve_latest_release()
 
 
+@pytest.mark.parametrize("mismatch", [None, "workflow", "commit", "issuer"])
+def test_checksum_requires_approved_workflow_commit_and_issuer(monkeypatch, mismatch):
+    commit = "d" * 40
+    issuer = "https://token.actions.githubusercontent.com"
+    workflow = "https://github.com/ayane0857/doki/.github/workflows/build-exe.yml@refs/heads/master"
+    if mismatch == "workflow":
+        workflow = workflow.replace("master", "other")
+    if mismatch == "issuer":
+        issuer = "https://example.com"
+    actual_commit = "e" * 40 if mismatch == "commit" else commit
+    san = x509.SubjectAlternativeName([x509.UniformResourceIdentifier(workflow)])
+    extensions = [x509.Extension(san.oid, False, san)]
+    for oid, value in (
+        (policy.OIDCIssuer.oid, issuer),
+        (policy.GitHubWorkflowSHA.oid, actual_commit),
+    ):
+        extensions.append(x509.Extension(oid, False, x509.UnrecognizedExtension(oid, value.encode())))
+    certificate = SimpleNamespace(extensions=x509.Extensions(extensions))
+    data = b"checksum bytes\n"
+    verified = []
+
+    def verify_artifact(metadata, bundle, expected):
+        assert metadata == data and bundle == b"signature"
+        expected.verify(certificate)
+        verified.append(True)
+
+    monkeypatch.setattr(Bundle, "from_json", staticmethod(lambda raw: raw))
+    monkeypatch.setattr(
+        Verifier, "production", lambda **kwargs: SimpleNamespace(verify_artifact=verify_artifact)
+    )
+    if mismatch:
+        with pytest.raises(updater.UpdateError, match="署名"):
+            updater._verify_setup_checksum(commit, data, b"signature")
+        assert not verified
+    else:
+        updater._verify_setup_checksum(commit, data, b"signature")
+        assert verified
+
+
+@pytest.mark.parametrize("signature", [b"", b"{}", b"X" * (256 * 1024 + 1)])
+def test_invalid_signature_stops_before_setup_download(monkeypatch, tmp_path, signature):
+    requested = []
+
+    def fake_urlopen(url, timeout):
+        requested.append(url)
+        if url.endswith(".sha256"):
+            return FakeResponse(b"0" * 64 + b"  PotteryVolume-Setup.exe\n")
+        return FakeResponse(signature)
+
+    monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
+    with pytest.raises(updater.UpdateError):
+        updater.download_setup("b" * 40, tmp_path / "setup.exe")
+    assert all(not url.endswith(".exe") for url in requested)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("name", [b"other.exe", b"PotteryVolume-Setup.exe\nextra", b""])
+def test_signed_checksum_must_name_only_the_setup(monkeypatch, name):
+    def fake_urlopen(url, timeout):
+        if url.endswith(".sha256"):
+            return FakeResponse(b"0" * 64 + b"  " + name + b"\n")
+        return FakeResponse(b"signature")
+
+    monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(updater, "_verify_setup_checksum", lambda *_: None)
+    with pytest.raises(updater.UpdateError, match="ファイル名"):
+        updater.fetch_setup_sha256("a" * 40)
+
+
 def test_setup_download_streams_verifies_and_replaces_destination(
     monkeypatch, tmp_path: Path
 ) -> None:
@@ -133,13 +206,19 @@ def test_setup_download_streams_verifies_and_replaces_destination(
     destination.parent.mkdir()
     destination.write_bytes(b"old setup")
     requested: list[str] = []
+    checked = []
+    checksum = f"{expected}  PotteryVolume-Setup.exe\n".encode("ascii")
 
     def fake_urlopen(url: str, timeout: float):
         requested.append(url)
         if url.endswith(".sha256"):
-            return FakeResponse(f"{expected}  PotteryVolume-Setup.exe\n".encode("ascii"))
+            return FakeResponse(checksum)
+        if url.endswith(".sigstore.json"):
+            return FakeResponse(b"signature")
+        assert checked == [(version, checksum, b"signature")]
         return FakeResponse(payload)
 
+    monkeypatch.setattr(updater, "_verify_setup_checksum", lambda *args: checked.append(args))
     monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
     progress: list[tuple[int, int | None]] = []
 
@@ -151,6 +230,7 @@ def test_setup_download_streams_verifies_and_replaces_destination(
     assert destination.read_bytes() == payload
     assert requested == [
         f"{updater.PAYLOAD_BASE_URL}/PotteryVolume-Setup.exe.sha256",
+        f"{updater.PAYLOAD_BASE_URL}/PotteryVolume-Setup.exe.sha256.sigstore.json",
         f"{updater.PAYLOAD_BASE_URL}/PotteryVolume-Setup.exe",
     ]
     assert progress[-1] == (len(payload), len(payload))
@@ -165,12 +245,8 @@ def test_hash_mismatch_does_not_publish_setup_or_leave_partial_file(
     destination = tmp_path / "PotteryVolume-Setup.exe"
     destination.write_bytes(b"existing verified setup")
 
-    def fake_urlopen(url: str, timeout: float):
-        if url.endswith(".sha256"):
-            return FakeResponse(("0" * 64 + "  file\n").encode("ascii"))
-        return FakeResponse(payload)
-
-    monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(updater, "fetch_setup_sha256", lambda *_: "0" * 64)
+    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda *a, **kw: FakeResponse(payload))
 
     with pytest.raises(updater.UpdateError, match="一致しません"):
         updater.download_setup(version, destination)
@@ -184,12 +260,8 @@ def test_cancelled_setup_download_removes_partial_file(monkeypatch, tmp_path: Pa
     payload = b"setup bytes"
     expected = hashlib.sha256(payload).hexdigest()
 
-    def fake_urlopen(url: str, timeout: float):
-        if url.endswith(".sha256"):
-            return FakeResponse((expected + "  setup.exe\n").encode("ascii"))
-        return FakeResponse(payload)
-
-    monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(updater, "fetch_setup_sha256", lambda *_: expected)
+    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda *a, **kw: FakeResponse(payload))
     destination = tmp_path / "setup.exe"
 
     with pytest.raises(updater.DownloadCancelled):

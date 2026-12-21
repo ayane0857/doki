@@ -95,7 +95,7 @@ build/dist/PotteryVolume/PotteryVolume
 build/dist/PotteryVolume_gui/PotteryVolume_gui
 ~~~
 
-GitHub Actions は Pull Request、`master` への push、`v*` タグの push でテストと静的解析を行い、Windows用Setupを `PotteryVolume-Setup` Artifactとして保存します。`master` への push では更新用の rolling Release `latest` を更新し、`v*` タグの push ではタグ名のGitHub ReleaseにSetup・GUI ZIPとSHA-256ファイルを添付します。
+GitHub Actions は Pull Request、`master` への push、`v*` タグの push でテストと静的解析を行い、Windows用Setupを `PotteryVolume-Setup` Artifactとして保存します。`master` への push では更新用の rolling Release `latest` を更新し、`v*` タグの push ではタグ名のGitHub Releaseを作成します。GUI からの更新時には、承認したコミットと Setup のチェックサムを Sigstore の署名で確認します。詳細は [公開ファイルと更新フロー](./README_BUILD.md#公開ファイルと更新フロー) を参照してください。
 
 ### バージョン付きリリース
 
@@ -112,7 +112,7 @@ git tag -a v0.1.7 -m "Release v0.1.7"
 git push origin v0.1.7
 ```
 
-タグの push で GitHub Actions がテスト・静的解析・Windowsビルドを実行します。成功すると `v0.1.7` のGitHub Releaseが作成され、Setup、GUI ZIP、各SHA-256ファイルが添付されます。Actionsの実行結果とGitHub Releasesで公開状況を確認してください。現在のWorkflowはタグ付きReleaseをプレリリースとして作成します。
+タグの push で GitHub Actions がテスト・静的解析・Windowsビルドを実行します。成功すると `v0.1.7` のGitHub Releaseが作成され、Setup、GUI ZIP、各SHA-256ファイル、Setupのチェックサムの署名バンドルが添付されます。Actionsの実行結果とGitHub Releasesで公開状況を確認してください。現在のWorkflowはタグ付きReleaseをプレリリースとして作成します。
 
 CLI版はGUIを開かずに画像を処理します。JSON が必要な場合だけ --json-out を指定してください。
 
@@ -154,7 +154,7 @@ python src/pottery_volume.py input.png --vessel-height-mm 120
 2. 小さい連結成分を除去し、中央付近の垂直投影から長い線を回転軸として検出します。
 3. 軸の右側を切り出して --closing-kernel の形態学クロージングを行います。外側背景を flood fill で塗り、最大の閉領域を器壁断面として使います。閉領域を得られない画像では輪郭線追跡モードへ切り替えます。--profile-mode lines で内面線・外面線追跡を指定できます。
 4. 各行の最小・最大 x 座標から内面半径と外面半径を取り、短い欠損を補間します。Savitzky–Golay 平滑化の既定窓は 5 px です。
-5. 液面から底まで円板積分で容量と器壁体積を求めます。断面マスクの面積・重心を使うパップス・ギュルダンの定理でも器壁体積を計算し、差を検算値として表示します。
+5. 液面から底まで内面半径を使って容量を求めます。器壁体積と全外形体積は器の全高で積分します。内外の輪郭から作った多角形の面積と重心を使い、パップス・ギュルダンの定理でも器壁体積を計算します。
 
 自動検出がずれた場合は軸・切り出し・液面を px 単位で指定できます。
 
@@ -173,7 +173,10 @@ python src/pottery_volume.py input.png --axis-x 135 --crop 135,20,260,240 --liqu
 | --profile-mode MODE | auto、filled、lines から断面抽出方式を指定 |
 | --min-component-area N | 二値化後に除去する小連結成分のしきい値 |
 | --smooth-window N | プロファイル平滑化窓（奇数）。0 で無効 |
+| --json-out FILE | 計算結果を指定した JSON ファイルに保存 |
 | --debug-dir DIR | detection_overlay.png、section_closed.png、section_mask.png、profiles.png を保存 |
+
+JSON と各デバッグ画像には、入力画像や他の出力ファイルと重ならないパスを指定してください。たとえば入力画像が `section_mask.png` の場合は、デバッグ画像を別のフォルダーに保存してください。出力先が重なると、書き込む前に計算を中止します。
 
 ### 画像上のスケール表記を使う
 
@@ -184,7 +187,8 @@ GUIの「画像から自動設定…」は、OCRから mm、cm、m 表記と数�
 - 器高、口径、最大径は検出した軸から片側断面までを回転対称として算出します。
 - 満水容量は内面輪郭の最上行から底までです。--liquid-level-y はこれより低い液面にできます。
 - 器壁体積は各行の π (r_out² − r_in²) Δy を積算します。
-- パップス検算の差が大きい場合は、断面抽出、軸、切り出し範囲、閉領域の選択をデバッグ画像で確認してください。軸対称でない器形や遠近歪みのある写真は誤差が大きくなります。
+- 全外形体積（JSON の `outer_volume`）は外面で囲まれた体積です。液面を下げても変わりません。
+- パップス検算と円板積分は同じ輪郭を使います。差が小さい場合も、軸や輪郭の位置をプレビューまたはデバッグ画像で確認してください。軸対称でない器形や遠近歪みのある写真は誤差が大きくなります。
 - JSON には単位、検出範囲、軸、断面抽出モード、警告も含めます。
 
 ## ソースコードの構成

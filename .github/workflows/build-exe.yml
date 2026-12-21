@@ -6,11 +6,11 @@ on:
     branches:
       - master
     tags:
-      - "v*" # v1.0.0 などのタグを打った時だけ公開処理が走る
+      - "v*"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -73,16 +73,10 @@ jobs:
     needs: [test, static-analysis]
     runs-on: windows-latest
     timeout-minutes: 45
-    env:
-      IS_RELEASE: ${{ startsWith(github.ref, 'refs/tags/') }}
+    outputs:
+      setup-sha256: ${{ steps.prepare-payload.outputs.setup-sha256 }}
 
     steps:
-      - name: Exclude workspace from Windows Defender
-        shell: pwsh
-        run: |
-          Add-MpPreference -ExclusionPath "${{ github.workspace }}"
-          Add-MpPreference -ExclusionPath "$env:LOCALAPPDATA\pip"
-
       - uses: actions/checkout@v7
 
       - uses: actions/setup-python@v7
@@ -105,22 +99,28 @@ jobs:
         shell: pwsh
         run: ./build/build.ps1
 
+      - name: Include matching ZIP for builds without a release
+        if: github.event_name == 'pull_request' || (github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/v'))
+        shell: pwsh
+        run: Copy-Item build/PotteryVolume-GUI-Windows.zip build/dist/
+
       - name: Upload installer artifact
         uses: actions/upload-artifact@v7
         with:
           name: PotteryVolume-Setup
-          path: build/dist/PotteryVolume-Setup.exe
+          path: |
+            build/dist/PotteryVolume-Setup.exe
+            build/dist/PotteryVolume-GUI-Windows.zip
           if-no-files-found: error
+          compression-level: 0
           retention-days: 14
 
       - name: Prepare online payload
         id: prepare-payload
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/'))
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          python build/prepare_payload.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $zipHash = (Get-FileHash -Algorithm SHA256 "build/PotteryVolume-GUI-Windows.zip").Hash.ToLowerInvariant()
           $fields = (Get-Content -Raw -Encoding ascii "build/PotteryVolume-GUI-Windows.zip.sha256").Trim().Split()
           if ($fields.Count -eq 0 -or $fields[0] -notmatch '^[0-9a-fA-F]{64}$') {
@@ -134,77 +134,112 @@ jobs:
             throw "Built installer is missing: $setupPath"
           }
           $setupHash = (Get-FileHash -Algorithm SHA256 $setupPath).Hash.ToLowerInvariant()
-          Set-Content -Path "$setupPath.sha256" -Value "$setupHash  PotteryVolume-Setup.exe" -NoNewline -Encoding ascii
+          "setup-sha256=$setupHash" >> $env:GITHUB_OUTPUT
 
-      - name: Publish rolling GitHub Release
-        id: publish-payload
-        if: github.ref == 'refs/heads/master' && steps.prepare-payload.outcome == 'success'
-        shell: pwsh
+      - name: Transfer Windows release files
+        if: steps.prepare-payload.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-release-files
+          path: |
+            build/PotteryVolume-GUI-Windows.zip
+            build/PotteryVolume-GUI-Windows.zip.sha256
+            build/dist/PotteryVolume-Setup.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  sign:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Sign and verify the installer checksum
+        env:
+          SETUP_SHA256: ${{ needs.build.outputs.setup-sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$SETUP_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  PotteryVolume-Setup.exe\n' "$SETUP_SHA256" > PotteryVolume-Setup.exe.sha256
+          python -m pip install --only-binary=:all: sigstore==4.6.0
+          python -m sigstore sign PotteryVolume-Setup.exe.sha256
+          python -m sigstore verify github --offline --sha "$GITHUB_SHA" \
+            --cert-identity "https://github.com/$GITHUB_WORKFLOW_REF" PotteryVolume-Setup.exe.sha256
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-setup-checksum
+          path: |
+            PotteryVolume-Setup.exe.sha256
+            PotteryVolume-Setup.exe.sha256.sigstore.json
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: [build, sign]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-release-files
+          path: build
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-setup-checksum
+          path: build/dist
+
+      - name: Check transferred artifacts
+        run: |
+          (cd build && sha256sum --check PotteryVolume-GUI-Windows.zip.sha256)
+          (cd build/dist && sha256sum --check PotteryVolume-Setup.exe.sha256)
+
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $ErrorActionPreference = "Stop"
-          $tag = "latest"
-          $assets = @(
-            "build/PotteryVolume-GUI-Windows.zip",
-            "build/PotteryVolume-GUI-Windows.zip.sha256",
-            "build/dist/PotteryVolume-Setup.exe",
-            "build/dist/PotteryVolume-Setup.exe.sha256"
+          set -euo pipefail
+          assets=(
+            build/PotteryVolume-GUI-Windows.zip
+            build/PotteryVolume-GUI-Windows.zip.sha256
+            build/dist/PotteryVolume-Setup.exe
+            build/dist/PotteryVolume-Setup.exe.sha256
+            build/dist/PotteryVolume-Setup.exe.sha256.sigstore.json
           )
-
-          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag @assets `
-              --title "PotteryVolume latest" `
-              --notes "Rolling Windows build from master. Assets are updated by GitHub Actions." `
-              --target $env:GITHUB_SHA `
-              --prerelease `
-              --repo $env:GITHUB_REPOSITORY
-          } else {
-            $releaseAssets = gh release view $tag --repo $env:GITHUB_REPOSITORY --json assets --jq '.assets[].name'
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            if ($releaseAssets -contains "PotteryVolume-release.txt") {
-              gh release delete-asset $tag "PotteryVolume-release.txt" --yes --repo $env:GITHUB_REPOSITORY
-              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            }
-            gh release upload $tag @assets --clobber --repo $env:GITHUB_REPOSITORY
-          }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git push --force origin "${env:GITHUB_SHA}:refs/tags/latest"
-          if ($LASTEXITCODE -ne 0) {
-            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" `
-              -f sha="$env:GITHUB_SHA" `
-              -F force=true
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-
-      - name: Publish installer to GitHub Release
-        if: github.ref_type == 'tag' && steps.prepare-payload.outcome == 'success'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $tag = $env:GITHUB_REF_NAME
-          $assets = @(
-            "build/PotteryVolume-GUI-Windows.zip",
-            "build/PotteryVolume-GUI-Windows.zip.sha256",
-            "build/dist/PotteryVolume-Setup.exe",
-            "build/dist/PotteryVolume-Setup.exe.sha256"
-          )
-          gh release view $tag --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -ne 0) {
-            gh release create $tag `
-              $assets `
-              --title "PotteryVolume Windows Setup" `
-              --notes "Japanese per-user installer and update payload for PotteryVolume." `
-              --target $env:GITHUB_SHA `
-              --prerelease `
-              --repo $env:GITHUB_REPOSITORY
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          } else {
-            gh release upload $tag `
-              $assets `
-              --clobber `
-              --repo $env:GITHUB_REPOSITORY
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          if [[ "$GITHUB_REF" == refs/heads/master ]]; then
+            tag=latest
+            title="PotteryVolume latest"
+            notes="Rolling Windows build from master. Assets are updated by GitHub Actions."
+          else
+            tag="$GITHUB_REF_NAME"
+            title="PotteryVolume Windows Setup"
+            notes="Japanese per-user installer and update payload for PotteryVolume."
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            if [[ "$tag" == latest ]]; then
+              names=$(gh release view "$tag" --json assets --jq '.assets[].name')
+              if grep -Fxq PotteryVolume-release.txt <<< "$names"; then
+                gh release delete-asset "$tag" PotteryVolume-release.txt --yes
+              fi
+            fi
+            gh release upload "$tag" "${assets[@]}" --clobber
+          else
+            gh release create "$tag" "${assets[@]}" --title "$title" --notes "$notes" \
+              --target "$GITHUB_SHA" --prerelease
+          fi
+          if [[ "$tag" == latest ]]; then
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/latest" \
+              -f sha="$GITHUB_SHA" -F force=true
+          fi

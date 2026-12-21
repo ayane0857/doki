@@ -17,6 +17,10 @@ GITHUB_LATEST_COMMIT_API_URL = (
     f"https://api.github.com/repos/{GITHUB_REPOSITORY}/commits/latest"
 )
 PAYLOAD_BASE_URL = f"{GITHUB_RELEASES_BASE_URL}/latest"
+UPDATE_WORKFLOW = (
+    f"https://github.com/{GITHUB_REPOSITORY}/.github/workflows/build-exe.yml@refs/heads/master"
+)
+GITHUB_ISSUER = "https://token.actions.githubusercontent.com"
 REQUEST_TIMEOUT_SECONDS = 8
 DOWNLOAD_CHUNK_SIZE = 1024 * 256
 _RELEASE_PATTERN = re.compile(r"[0-9a-fA-F]{40}\Z")
@@ -111,14 +115,41 @@ def parse_sha256_metadata(metadata: str | bytes) -> str:
     return fields[0].lower()
 
 
-def fetch_setup_sha256(commit: str, timeout: float = REQUEST_TIMEOUT_SECONDS) -> str:
-    """Fetch Setup.exe checksum metadata from the rolling GitHub release."""
-    parse_release_version(commit)
-    url = validate_https_url(
-        f"{PAYLOAD_BASE_URL}/PotteryVolume-Setup.exe.sha256"
-    )
+def _verify_setup_checksum(commit: str, metadata: bytes, signature: bytes) -> None:
+    """Authenticate the exact checksum bytes against the approved workflow and commit."""
+    from sigstore.models import Bundle
+    from sigstore.verify import Verifier, policy
+
+    expected = policy.AllOf([
+        policy.Identity(identity=UPDATE_WORKFLOW, issuer=GITHUB_ISSUER),
+        policy.GitHubWorkflowSHA(commit),
+    ])
+    try:
+        bundle = Bundle.from_json(signature)
+        Verifier.production(offline=True).verify_artifact(metadata, bundle, expected)
+    except Exception as exc:
+        raise UpdateError(
+            "更新の署名または対象コミットを確認できません。更新を再確認してください。"
+        ) from exc
+
+
+def _fetch_metadata(url: str, timeout: float, limit: int) -> bytes:
     with _open_https_url(url, timeout) as response:
-        metadata = response.read(4096)
+        data: bytes = response.read(limit + 1)
+    if not data or len(data) > limit:
+        raise UpdateError("更新情報のサイズが不正です。")
+    return data
+
+
+def fetch_setup_sha256(commit: str, timeout: float = REQUEST_TIMEOUT_SECONDS) -> str:
+    """Reject unsigned metadata and releases that changed after user confirmation."""
+    commit = parse_release_version(commit)
+    url = validate_https_url(f"{PAYLOAD_BASE_URL}/PotteryVolume-Setup.exe.sha256")
+    metadata = _fetch_metadata(url, timeout, 4096)
+    signature = _fetch_metadata(url + ".sigstore.json", timeout, 256 * 1024)
+    _verify_setup_checksum(commit, metadata, signature)
+    if metadata.split()[1:] != [b"PotteryVolume-Setup.exe"]:
+        raise UpdateError("更新情報のファイル名が一致しません。")
     return parse_sha256_metadata(metadata)
 
 
@@ -130,7 +161,6 @@ def download_setup(
     timeout: float = REQUEST_TIMEOUT_SECONDS,
 ) -> Path:
     """Download a Setup.exe, verify its checksum, then atomically publish it."""
-    parse_release_version(commit)
     expected_hash = fetch_setup_sha256(commit, timeout)
     url = validate_https_url(
         f"{PAYLOAD_BASE_URL}/PotteryVolume-Setup.exe"

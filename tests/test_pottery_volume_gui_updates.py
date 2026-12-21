@@ -291,6 +291,20 @@ def test_installer_replaces_payload_only_in_install_phase_and_guards_relaunch():
     assert "(CurStep = ssDone) and IsUpdateMode and PayloadReplaced" in source
 
 
+def test_setup_uses_build_time_payload_hash_for_all_install_modes():
+    root = Path(__file__).parents[1] / "build"
+    build = (root / "build.ps1").read_text(encoding="utf-8")
+    installer = (root / "installer" / "PotteryVolume.iss").read_text(encoding="utf-8")
+    assert "Get-FileHash -LiteralPath $payloadPath -Algorithm SHA256" in build
+    assert '"/DPayloadHash=$payloadHash"' in build
+    assert '"/DPayloadTag=$payloadTag"' in build
+    assert "ExpectedHash := '{#PayloadHash}';" in installer
+    assert "DownloadTemporaryFile(ZipUrl, ZipBaseName, ExpectedHash," in installer
+    assert "DownloadPage.Add(ZipUrl, ZipBaseName, ExpectedHash)" in installer
+    assert "CompareText(GetSHA256OfFile(PayloadZip), ExpectedHash)" in installer
+    assert "PotteryVolume-GUI-Windows.zip.sha256" not in installer
+
+
 def test_build_passes_resolved_language_file_and_downloads_atomically():
     repo_root = Path(__file__).parents[1]
     build_script = (repo_root / "build/build.ps1").read_text(encoding="utf-8")

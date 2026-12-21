@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
 )
 
 from doki.analysis.core import parse_crop, parse_points
+from doki.analysis.pipeline import validate_output_paths
+from doki.analysis.visualization import DEBUG_FILENAMES
 from doki.cli import AnalysisParams
 from doki.gui.workers import (
     AnalysisFinished,
@@ -80,7 +82,7 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
         raise ValueError(str(exc)) from exc
     debug_text = self.debug_edit.text().strip()
     json_text = self.json_edit.text().strip()
-    return AnalysisParams(
+    params = AnalysisParams(
         input_path=Path(image),
         scale_mm_per_px=scale_mm_per_px,
         scale_bar_px=scale_bar_px,
@@ -98,11 +100,13 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
         debug_dir=Path(debug_text) if debug_text else None,
         json_out=Path(json_text) if json_text else None,
     )
+    scale_image = self.scale_image_edit.text().strip().strip('"')
+    validate_output_paths(params, Path(scale_image) if scale_image else None)
+    return params
 
 
 def calculate(self: MainWindow) -> None:
     if self.worker_thread is not None:
-        self.analysis_generation += 1
         self.status.setText("現在の画像解析が終わるまでお待ちください。")
         return
     try:
@@ -158,7 +162,7 @@ def _analysis_failed(self: MainWindow, payload: WorkerFailed) -> None:
         or not isinstance(input_path, Path)
         or not self._same_path(input_path, Path(current_text))
     ):
-        self.status.setText("画像が変更されたため、古い解析エラーを破棄しました。")
+        self.status.setText("入力が変更されたため、古い解析エラーを破棄しました。")
         return
     self.log.setPlainText(f"エラー: {message}")
     self.status.setText(f"計算エラー: {message}")
@@ -173,6 +177,8 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
         or not current_text
         or not self._same_path(output.params.input_path, Path(current_text))
     ):
+        if payload.staged_debug is not None:
+            payload.staged_debug.cleanup()
         same_retained_image = False
         if self.current_analysis is not None and current_text:
             same_retained_image = self._same_path(
@@ -181,8 +187,21 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
         self.profile_button.setEnabled(same_retained_image)
         for button in self.result_copy_buttons:
             button.setEnabled(same_retained_image)
-        self.status.setText("画像が変更されたため、古い解析結果を破棄しました。")
+        self.status.setText("入力が変更されたため、古い解析結果を破棄しました。再計算してください。")
         return
+    if payload.staged_debug is not None:
+        try:
+            with payload.staged_debug as directory:
+                target = output.params.debug_dir
+                if target is not None:
+                    validate_output_paths(output.params, self._current_scale_path())
+                    for name in DEBUG_FILENAMES:
+                        staged = Path(directory) / name
+                        if staged.is_file():
+                            staged.replace(target / name)
+        except (ValueError, OSError) as exc:
+            self._analysis_failed(WorkerFailed(generation, output.params.input_path, str(exc)))
+            return
     self.current_analysis = output
     self.profile_button.setEnabled(True)
     self._refresh_result()
