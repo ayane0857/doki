@@ -43,7 +43,7 @@ pythonpath = ["src"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py314"
+target-version = "py312"
 extend-exclude = ["build", "dist", ".venv", ".venv-build"]
 
 [tool.ruff.lint]
