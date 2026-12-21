@@ -19,6 +19,13 @@ if ($buildInfo.commit -ne "dev" -and $buildInfo.commit -notmatch '^[0-9a-f]{40}$
     throw "BUILD_INFO.json の commit が不正です: $($buildInfo.commit)"
 }
 
+$payloadPath = Join-Path $PSScriptRoot "PotteryVolume-GUI-Windows.zip"
+if (-not (Test-Path -LiteralPath $payloadPath -PathType Leaf)) {
+    throw "GUI ZIP がありません。先に build\build_exe.bat を実行してください。"
+}
+$payloadHash = (Get-FileHash -LiteralPath $payloadPath -Algorithm SHA256).Hash.ToLowerInvariant()
+$payloadTag = if ($env:GITHUB_REF_TYPE -eq "tag") { "v$($buildInfo.version)" } else { "latest" }
+
 $isccCommand = Get-Command ISCC.exe -ErrorAction SilentlyContinue
 $iscc = if ($isccCommand) { $isccCommand.Source } else { $null }
 if (-not $iscc) {
@@ -88,7 +95,8 @@ if (-not (Test-Path -LiteralPath $languageFile)) {
 
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 $scriptPath = Join-Path $PSScriptRoot "installer\PotteryVolume.iss"
-& $iscc "/DAppVersion=$($buildInfo.version)" "/DCommitSha=$($buildInfo.commit)" "/DJapaneseLanguageFile=$languageFile" $scriptPath
+& $iscc "/DAppVersion=$($buildInfo.version)" "/DCommitSha=$($buildInfo.commit)" "/DJapaneseLanguageFile=$languageFile" `
+    "/DPayloadHash=$payloadHash" "/DPayloadTag=$payloadTag" $scriptPath
 if ($LASTEXITCODE -ne 0) {
     throw "ISCC.exe failed with exit code $LASTEXITCODE."
 }

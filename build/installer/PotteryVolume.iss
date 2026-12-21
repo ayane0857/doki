@@ -10,7 +10,13 @@
   #error JapaneseLanguageFile must be supplied by build.ps1
 #endif
 
-#define PayloadBaseUrl "https://github.com/ayane0857/doki/releases/download/latest"
+#ifndef PayloadHash
+  #error PayloadHash must be supplied by build.ps1
+#endif
+#ifndef PayloadTag
+  #error PayloadTag must be supplied by build.ps1
+#endif
+#define PayloadBaseUrl "https://github.com/ayane0857/doki/releases/download/" + PayloadTag
 
 [Setup]
 AppId={{2D8A1936-4F0A-42D1-9F17-3C67A8F5B2E1}
@@ -70,36 +76,6 @@ var
   UserCancelledDownload: Boolean;
   PayloadReplaced: Boolean;
 
-function IsHexadecimal(const Value: String): Boolean;
-var
-  I: Integer;
-  C: Char;
-begin
-  Result := False;
-  if (Length(Value) <> 40) and (Length(Value) <> 64) then
-    Exit;
-  for I := 1 to Length(Value) do begin
-    C := Value[I];
-    if not (((C >= '0') and (C <= '9')) or
-      ((C >= 'a') and (C <= 'f')) or ((C >= 'A') and (C <= 'F'))) then
-      Exit;
-  end;
-  Result := True;
-end;
-
-function FirstField(const Value: String): String;
-var
-  I: Integer;
-begin
-  Result := Trim(Value);
-  for I := 1 to Length(Result) do
-    if (Result[I] = ' ') or (Result[I] = #9) or
-      (Result[I] = #13) or (Result[I] = #10) then begin
-      Result := Copy(Result, 1, I - 1);
-      Exit;
-    end;
-end;
-
 function IsUpdateMode: Boolean;
 begin
   Result := CompareText(ExpandConstant('{param:UPDATE|0}'), '1') = 0;
@@ -125,16 +101,6 @@ procedure RemoveTemporaryDownload(const FileName: String);
 begin
   if FileExists(FileName) and not DeleteFile(FileName) then
     RaiseException('一時ダウンロードを削除できませんでした: ' + FileName);
-end;
-
-function DownloadSmallFile(const Url, BaseName: String): String;
-begin
-  if Pos('https://', Lowercase(Url)) <> 1 then
-    RaiseException('安全でないダウンロードURLです。');
-  Result := ExpandConstant('{tmp}\' + BaseName);
-  RemoveTemporaryDownload(Result);
-  if DownloadTemporaryFile(Url, BaseName, '', @OnDownloadProgress) <= 0 then
-    RaiseException('取得したファイルが空です: ' + BaseName);
 end;
 
 procedure SetPayloadStage(var Stage: String; const Name, Detail: String);
@@ -169,10 +135,8 @@ end;
 
 procedure DownloadAndPreparePayload(var Stage: String);
 var
-  ChecksumFile: String;
-  ChecksumText: AnsiString;
+  LocalZip: String;
   ExpectedHash: String;
-  ChecksumUrl: String;
   ZipUrl: String;
   ZipBaseName: String;
   PayloadZip: String;
@@ -180,22 +144,22 @@ var
   NewGuiDirectory: String;
   BytesDownloaded: Int64;
 begin
-  ChecksumUrl := '{#PayloadBaseUrl}/PotteryVolume-GUI-Windows.zip.sha256';
-  SetPayloadStage(Stage, '.sha256 の取得', ChecksumUrl);
-  ChecksumFile := DownloadSmallFile(
-    ChecksumUrl, 'PotteryVolume-GUI-Windows.zip.sha256');
-  if not LoadStringFromFile(ChecksumFile, ChecksumText) then
-    RaiseException('ZIPのSHA-256情報を読み込めませんでした。');
-  ExpectedHash := Lowercase(FirstField(ChecksumText));
-  if not IsHexadecimal(ExpectedHash) or (Length(ExpectedHash) <> 64) then
-    RaiseException('ZIPのSHA-256情報が不正です。');
-
+  ExpectedHash := '{#PayloadHash}';
   ZipUrl := '{#PayloadBaseUrl}/PotteryVolume-GUI-Windows.zip';
   ZipBaseName := 'PotteryVolume-GUI.zip';
   SetPayloadStage(Stage, 'ZIP の取得・SHA-256 検証', ZipUrl);
   PayloadZip := ExpandConstant('{tmp}\' + ZipBaseName);
   RemoveTemporaryDownload(PayloadZip);
-  if WizardSilent then
+  LocalZip := ExpandConstant('{src}\PotteryVolume-GUI-Windows.zip');
+  if not IsUpdateMode and FileExists(LocalZip) and
+    (CompareText(GetSHA256OfFile(LocalZip), ExpectedHash) = 0) then begin
+    SetPayloadStage(Stage, 'ローカル ZIP の検証', LocalZip);
+    if not CopyFile(LocalZip, PayloadZip, True) then
+      RaiseException('ローカル ZIP を一時フォルダーにコピーできませんでした。');
+    if CompareText(GetSHA256OfFile(PayloadZip), ExpectedHash) <> 0 then
+      RaiseException('ローカル ZIP の SHA-256 が一致しません。');
+    BytesDownloaded := 0;
+  end else if WizardSilent then
     BytesDownloaded := DownloadTemporaryFile(ZipUrl, ZipBaseName, ExpectedHash, @OnDownloadProgress)
   else begin
     DownloadPage.Clear;
