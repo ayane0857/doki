@@ -186,10 +186,31 @@ class ProfileEditorDialog(QDialog):
     def edited_outer_indices(self) -> set[int]:
         return set(np.flatnonzero(self.outer_values != self.original_outer_values).tolist())
 
+    def _profiles_for_controls(self, inner: np.ndarray, outer: np.ndarray) -> Profiles:
+        # Unmoved controls anchor a zero delta on both sides of a local edit.
+        corrected_inner = self.baseline_inner + np.interp(
+            self.baseline_y, self.sample_y, inner - self.original_inner_values
+        )
+        corrected_outer = self.baseline_outer + np.interp(
+            self.baseline_y, self.sample_y, outer - self.original_outer_values
+        )
+        return apply_profile_overrides(
+            self.corrected_profiles,
+            corrected_inner,
+            corrected_outer,
+            ["断面プロファイルを手動補正しました。"],
+        )
+
+    def _update_canvas(self) -> None:
+        self.canvas.set_profiles(
+            self.sample_y,
+            self.inner_values,
+            self.outer_values,
+            preview=self._profiles_for_controls(self.inner_values, self.outer_values),
+        )
+
     def _refresh_profiles(self) -> None:
-        self.canvas.y_min = float(self.corrected_profiles.top_y_px)
-        self.canvas.y_max = float(self.corrected_profiles.bottom_y_px)
-        self.canvas.set_profiles(self.sample_y, self.inner_values, self.outer_values)
+        self._update_canvas()
         self._populate_table()
 
     def _table_values(self) -> tuple[np.ndarray, np.ndarray]:
@@ -268,8 +289,7 @@ class ProfileEditorDialog(QDialog):
             self.inner_values[index] = min(radius, self.outer_values[index] - 0.25)
         else:
             self.outer_values[index] = max(radius, self.inner_values[index] + 0.25)
-        self._populate_table()
-        self.canvas.set_profiles(self.sample_y, self.inner_values, self.outer_values)
+        self._refresh_profiles()
         self._commit()
 
     def _table_changed(self, _row: int, _column: int) -> None:
@@ -282,7 +302,7 @@ class ProfileEditorDialog(QDialog):
         if np.any(inner < 0) or np.any(outer <= inner):
             return
         self.inner_values, self.outer_values = inner, outer
-        self.canvas.set_profiles(self.sample_y, inner, outer)
+        self._update_canvas()
         self._commit()
 
     def _canvas_changed(self, inner: np.ndarray, outer: np.ndarray) -> None:
@@ -296,6 +316,7 @@ class ProfileEditorDialog(QDialog):
                 outer_item.setText(f"{outer_value:.2f}")
         self.table.blockSignals(False)
         self.inner_values, self.outer_values = inner, outer
+        self._update_canvas()
 
     def _axis_changed(self, axis_x: float) -> None:
         self.axis_x = axis_x
@@ -307,19 +328,7 @@ class ProfileEditorDialog(QDialog):
                 raise ValueError("半径は有限の数値で入力してください。")
             if np.any(inner < 0) or np.any(outer <= inner):
                 raise ValueError("外面半径は内面半径より大きくしてください。")
-            # Unmoved controls anchor a zero delta on both sides of a local edit.
-            corrected_inner = self.baseline_inner + np.interp(
-                self.baseline_y, self.sample_y, inner - self.original_inner_values
-            )
-            corrected_outer = self.baseline_outer + np.interp(
-                self.baseline_y, self.sample_y, outer - self.original_outer_values
-            )
-            self.corrected_profiles = apply_profile_overrides(
-                self.corrected_profiles,
-                corrected_inner,
-                corrected_outer,
-                ["断面プロファイルを手動補正しました。"],
-            )
+            self.corrected_profiles = self._profiles_for_controls(inner, outer)
         except (ValueError, TypeError) as exc:
             QMessageBox.warning(self, "入力を確認してください", str(exc))
             return

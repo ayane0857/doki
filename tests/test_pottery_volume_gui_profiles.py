@@ -146,10 +146,12 @@ def test_auto_profile_button_replaces_edits_and_can_be_undone(
     assert generated_axes == [30.0]
     assert dialog.baseline_inner[0] == pytest.approx(6.0)
     assert dialog.inner_values[0] == pytest.approx(6.0)
+    assert dialog.canvas.preview.r_in_px[0] == pytest.approx(6.0)
     assert not dialog.edited_inner_indices
     dialog._undo()
     assert dialog.baseline_inner[0] == pytest.approx(8.0)
     assert dialog.inner_values[0] == pytest.approx(10.0)
+    assert dialog.canvas.preview.r_in_px[0] == pytest.approx(10.0)
     dialog.close()
 
 
@@ -177,8 +179,13 @@ def test_editing_one_radius_preserves_other_controls_and_precision(qt_app, edit)
             dialog._add_control_point(100, 26, True)
         assert dialog.edited_inner_indices == {20}
         assert not dialog.edited_outer_indices
+        preview = dialog.canvas.preview
+        assert preview is not None
+        np.testing.assert_array_equal(preview.y_px, y)
         dialog.accept()
         corrected = dialog.corrected_profiles
+        np.testing.assert_array_equal(preview.r_in_px, corrected.r_in_px)
+        np.testing.assert_array_equal(preview.r_out_px, corrected.r_out_px)
         assert corrected.r_in_px[int(dialog.sample_y[20] - 20)] == pytest.approx(26)
         np.testing.assert_allclose(
             np.interp(dialog.sample_y, y, corrected.r_in_px), dialog.canvas.inner
