@@ -1,81 +1,213 @@
 ---
 import { Image } from "astro:assets";
-import mockImage from "../assets/images/mock.png";
+import { ArrowRight, Download } from "@lucide/astro";
 import { Icon } from "astro-icon/components";
+import results from "../assets/images/application.png";
+import contours from "../assets/images/contours.png";
 import BaseLayout from "../layouts/BaseLayout.astro";
+import { installer } from "../site";
 ---
 
 <BaseLayout
-  title="Doki | 土器の容量・体積を推定"
-  description="土器の実測図から満水容量と器壁体積を推定する、Windows 向けのオープンソースアプリ。"
+  title="Doki | 土器の実測図から容量と体積を推定"
+  description="土器の実測図から満水容量と器壁体積を求める Windows アプリです。輪郭と回転軸の自動検出、手動補正、Excel へのコピーに対応しています。"
 >
-  <main class="mx-auto max-w-5xl px-5 text-neutral-900 sm:px-8 lg:max-w-7xl">
-    <section aria-labelledby="hero-heading" class="pt-14 text-center sm:pt-20 lg:grid lg:grid-cols-[minmax(0,4fr)_minmax(0,5fr)] lg:items-center lg:gap-12 lg:text-left">
+  <main class="shell">
+    <section class="intro" aria-labelledby="title">
       <div>
-        <p class="text-xs font-medium tracking-widest text-neutral-600">Doki / Windows 10・11</p>
-        <h1 id="hero-heading" class="mt-5 text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-5xl xl:text-6xl">
-          土器の容量を、<br class="hidden lg:block" />断面図から。
-        </h1>
-        <p class="mx-auto mt-5 max-w-xl text-sm leading-7 text-pretty text-neutral-600 sm:text-base sm:leading-8 lg:mx-0">
-          Doki は、土器の実測図から満水容量と器壁体積を推定する、オープンソースの Windows アプリです。
+        <h1 id="title">土器の実測図から<br />容量と体積を推定</h1>
+        <p class="description">
+          Doki は、土器の断面図から回転軸と輪郭を読み取り、満水容量と器壁体積を計算する Windows アプリです。
         </p>
-
-        <div class="mt-7 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm font-medium lg:justify-start">
-          <a
-            href="https://github.com/ayane0857/doki/releases"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="inline-flex items-center gap-2 rounded-md bg-neutral-900 px-5 py-3 text-white transition-colors hover:bg-neutral-700"
-          >
-            <Icon name="mdi:download" class="size-4" aria-hidden="true" />
-            ダウンロード
+        <div class="actions">
+          <a class="download" href={installer}>
+            <Download size={19} /> ダウンロード
           </a>
-          <a href="/Document" class="inline-flex items-center gap-1 py-3 underline-offset-4 hover:underline focus-visible:underline">
-            ドキュメント
-            <Icon name="mdi:arrow-right" class="size-4" aria-hidden="true" />
+          <a class="text-link" href="/Document/install/">
+            インストール方法 <ArrowRight size={17} />
           </a>
         </div>
+        <p class="platform">
+          <Icon name="windows" width="13" height="13" aria-hidden="true" />
+          Windows 10 / 11（64 ビット）
+        </p>
       </div>
 
-      <Image
-        src={mockImage}
-        alt="Doki の実測図読み込み・体積計算画面"
-        loading="eager"
-        class="mx-auto mt-10 w-full max-w-4xl rounded-lg border border-neutral-200 shadow-lg shadow-neutral-900/10 sm:mt-14 lg:mt-0"
-      />
+      <figure aria-label="サンプルの実測図を Doki で解析した例">
+        <a class="results" href={results.src} target="_blank" rel="noopener" aria-label="計算結果の画面を拡大する（新しいタブ）">
+          <Image src={results} alt="Doki の計算結果。内腔容量は 1165.28 mL、器壁体積は 348.88 mL" loading="eager" quality={94} />
+        </a>
+        <a class="contours" href={contours.src} target="_blank" rel="noopener" aria-label="輪郭確認の画面を拡大する（新しいタブ）">
+          <Image src={contours} alt="実測図に回転軸、液面、内側と外側の輪郭を重ねたプレビュー" loading="eager" quality={94} />
+        </a>
+      </figure>
     </section>
 
-    <section aria-labelledby="features-heading" class="mx-auto mt-16 grid max-w-[60rem] gap-5 border-t border-neutral-200 pt-8 pb-16 sm:mt-24 sm:pt-12 sm:pb-24 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12">
+    <section id="usage" aria-labelledby="usage-heading">
       <div>
-        <h2 id="features-heading" class="text-2xl font-semibold tracking-tight sm:text-3xl">実測図から結果まで</h2>
-        <a href="/Document/quickstart" class="mt-4 inline-flex items-center gap-1 text-sm text-neutral-700 underline underline-offset-4 hover:text-neutral-950">
-          使い方を見る
-          <Icon name="mdi:arrow-right" class="size-4" aria-hidden="true" />
-        </a>
+        <h2 id="usage-heading">使い方</h2>
+        <a class="text-link" href="/Document/quickstart/">操作ガイドを読む <ArrowRight size={17} /></a>
       </div>
-      <ol role="list" class="divide-y divide-neutral-200">
-        <li class="flex items-baseline gap-4 py-4 first:pt-0">
-          <span aria-hidden="true" class="text-xs text-neutral-500 tabular-nums">01</span>
-          <div>
-            <h3 class="font-medium">断面図を読み込む</h3>
-            <p class="mt-1 text-sm leading-7 text-neutral-600">白地に黒線の実測図を開き、目盛りや器高からスケールを設定します。</p>
-          </div>
+      <ol id="features" role="list">
+        <li>
+          <h3>実測図を開く</h3>
+          <p>白地に黒線で描いた断面図を Doki にドラッグ＆ドロップします。</p>
         </li>
-        <li class="flex items-baseline gap-4 py-4">
-          <span aria-hidden="true" class="text-xs text-neutral-500 tabular-nums">02</span>
-          <div>
-            <h3 class="font-medium">検出結果を確認する</h3>
-            <p class="mt-1 text-sm leading-7 text-neutral-600">自動検出した輪郭と回転軸を元の図と見比べ、ずれがあれば補正します。</p>
-          </div>
+        <li>
+          <h3>スケールを設定する</h3>
+          <p>目盛りの画像を読み込むか、器高などの実寸を入力します。</p>
         </li>
-        <li class="flex items-baseline gap-4 pt-4">
-          <span aria-hidden="true" class="text-xs text-neutral-500 tabular-nums">03</span>
-          <div>
-            <h3 class="font-medium">結果を Excel に貼り付ける</h3>
-            <p class="mt-1 text-sm leading-7 text-neutral-600">満水容量と器壁体積の推定値をタブ区切りでコピーできます。</p>
-          </div>
+        <li>
+          <h3>計算して輪郭を確認する</h3>
+          <p>「体積・容量を計算する」を押します。輪郭のずれは<a href="/Document/contour-adjustment/">手動で補正</a>できます。</p>
+        </li>
+        <li>
+          <h3>結果を Excel に貼り付ける</h3>
+          <p>「TSV行をコピー」を押し、Excel でセルを選んで貼り付けます。</p>
         </li>
       </ol>
     </section>
   </main>
 </BaseLayout>
+
+<style>
+  .intro {
+    display: grid;
+    grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+    align-items: center;
+    gap: 4%;
+    padding-block: clamp(4rem, 7vw, 6.5rem);
+  }
+
+  h1 {
+    font-size: clamp(2.25rem, 4vw, 3.5rem);
+    line-height: 1.4;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+  }
+
+  .description {
+    margin-top: 1.5rem;
+    max-width: 26em;
+    color: var(--text);
+    font-size: clamp(1rem, 1.23vw, 1.075rem);
+    line-height: 1.95;
+    word-break: auto-phrase;
+    text-wrap: balance;
+  }
+
+  .actions, .platform, .download, .text-link {
+    display: flex;
+    align-items: center;
+  }
+  .actions {
+    flex-wrap: wrap;
+    gap: 1rem clamp(1.25rem, 2vw, 2rem);
+    margin-top: 2rem;
+  }
+  .download {
+    gap: 0.6rem;
+    padding: 0.9rem 1.65rem;
+    border-radius: 6px;
+    background: var(--clay);
+    color: white;
+    font-weight: 600;
+  }
+  .download:hover { background: var(--clay-dark); }
+  .text-link {
+    width: fit-content;
+    gap: 0.5rem;
+    font-size: 0.94rem;
+    font-weight: 500;
+    padding-block: 0.5rem;
+  }
+  .text-link:hover, li a { text-decoration: underline; text-underline-offset: 0.25em; }
+  .platform {
+    gap: 0.5rem;
+    margin-top: 0.85rem;
+    color: var(--muted);
+    font-size: 0.825rem;
+  }
+
+  figure { position: relative; padding-bottom: 14%; }
+  figure a {
+    display: block;
+    overflow: hidden;
+    border: 1px solid #cfd3d8;
+    border-radius: 7px;
+    box-shadow: 0 3px 6px #17222c0a, 0 14px 32px #17222c12;
+    cursor: zoom-in;
+  }
+  figure img { width: 100%; height: auto; }
+  .results { width: 93%; margin-left: auto; }
+  .contours {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 51%;
+  }
+
+  #usage {
+    display: grid;
+    grid-template-columns: 1fr 2fr;
+    gap: 4%;
+    padding-block: clamp(3.5rem, 6vw, 5.5rem);
+    border-top: 1px solid var(--rule);
+  }
+  h2 {
+    margin-bottom: 0.6rem;
+    font-size: 1.9rem;
+    line-height: 1.25;
+    font-weight: 700;
+  }
+  ol { counter-reset: step; }
+  li {
+    position: relative;
+    padding-left: 2.5rem;
+    counter-increment: step;
+  }
+  li + li {
+    margin-top: 1.5rem;
+    padding-top: 1.5rem;
+    border-top: 1px solid var(--rule);
+  }
+  li::before {
+    position: absolute;
+    left: 0;
+    content: counter(step) ".";
+    font-weight: 600;
+    font-size: 1.125rem;
+    color: var(--clay);
+  }
+  h3 { font-size: 1.125rem; font-weight: 650; }
+  li p { margin-top: 0.45rem; color: var(--text); line-height: 1.9; }
+  li a:hover { color: var(--clay); }
+
+  @media (max-width: 64rem) {
+    .intro { grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); }
+    .download { font-size: 0.94rem; padding-inline: 1.2rem; }
+    .text-link { font-size: 0.875rem; }
+    #usage { grid-template-columns: 1fr 2.7fr; }
+  }
+
+  @media (max-width: 52rem) {
+    main { max-width: 36rem; }
+    .intro, #usage { grid-template-columns: 1fr; gap: 2.6rem; padding-block: 3.25rem; }
+    h1 { font-size: min(10vw, 3rem); }
+    .description { max-width: none; margin-top: 1.15rem; }
+    .actions { margin-top: 1.5rem; }
+    .platform { font-size: 0.78rem; }
+    #usage { gap: 2rem; }
+    #usage > div { display: flex; align-items: center; justify-content: space-between; }
+    h2 { margin: 0; font-size: 1.5rem; }
+    h3, li::before { font-size: 1.04rem; }
+    li { padding-left: 1.8rem; }
+    li p { font-size: 0.95rem; }
+  }
+
+  @media (max-width: 24rem) {
+    .actions { column-gap: 0.9rem; }
+    .download { padding-inline: 0.85rem; font-size: 0.875rem; }
+    .text-link { gap: 0.25rem; font-size: 0.82rem; }
+  }
+</style>

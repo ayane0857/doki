@@ -1,19 +1,17 @@
 /* ---------- Tokens ---------- */
 .doc-prose {
-  --doc-text: #354256;
-  --doc-heading: #192638;
-  --doc-muted: #52637a;
-  --doc-border: #dce4ed;
-  --doc-surface: #f7f9fc;
-  --doc-accent: #385b87;
-  --doc-accent-hover: #254369;
-  --doc-accent-soft: #edf3fa;
-  --doc-accent-border: #a9bdd5;
-  --doc-selection: #d5e4f7;
+  --doc-text: var(--text);
+  --doc-heading: var(--ink);
+  --doc-muted: var(--muted);
+  --doc-border: var(--rule);
+  --doc-surface: #fbfbfa;
+  --doc-accent: var(--clay);
+  --doc-accent-hover: var(--clay-dark);
+  --doc-accent-soft: var(--tint);
+  --doc-selection: #f0d5c3;
   --doc-code-bg: #24292e;
   --doc-code-bar: #303740;
   --doc-code-text: #e1e4e8;
-  --doc-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Noto Sans Mono CJK JP", monospace;
 
   color: var(--doc-text);
   font-size: 1rem;
@@ -41,7 +39,7 @@
 
 /* ---------- Headings ---------- */
 .doc-prose :is(h1, h2, h3, h4, h5, h6) {
-  scroll-margin-top: 5rem;
+  scroll-margin-top: 1.5rem;
   color: var(--doc-heading);
   font-weight: 700;
   line-height: 1.45;
@@ -58,7 +56,7 @@
   margin-block-start: 3rem;
   border-bottom: 1px solid var(--doc-border);
   padding-block-end: 0.6rem;
-  font-size: 1.5rem;
+  font-size: clamp(1.2rem, 3.7vw, 1.45rem);
 }
 
 .doc-prose h3 {
@@ -178,81 +176,30 @@
 }
 
 /* ---------- Guide links (definition list) ---------- */
-/* <dl class="doc-guide-links"><div><dt>…</dt><dd><a>…</a></dd></div>…</dl>
-   → 2列のカード。各リンクは行全体がクリックできる矢印付きの行になる */
-.doc-guide-links {
+.doc-guide-links > div {
   display: grid;
-  gap: 0.875rem;
-  margin-inline: 0;
-  padding: 0;
-}
-
-@media (min-width: 40rem) {
-  .doc-guide-links {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.doc-guide-links>div {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  border: 1px solid var(--doc-border);
-  border-radius: 0.75rem;
-  background: #fff;
-  padding: 0.9rem 0.6rem 0.5rem;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.doc-guide-links>div:hover,
-.doc-guide-links>div:focus-within {
-  border-color: var(--doc-accent-border);
-  box-shadow: 0 2px 10px rgb(56 91 135 / 0.08);
+  grid-template-columns: 12em 1fr;
+  align-items: baseline;
+  gap: 0.3em;
+  padding-block: 0.85rem;
+  border-bottom: 1px solid var(--doc-border);
 }
 
 .doc-guide-links dt {
-  margin: 0;
-  padding-inline: 0.6rem;
-  color: var(--doc-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  font-weight: 550;
+  color: var(--doc-heading);
 }
 
 .doc-guide-links dd {
   display: flex;
-  flex-direction: column;
-  margin: 0;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.5rem;
 }
 
-.doc-guide-links dd a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border-radius: 0.5rem;
-  padding: 0.5rem 0.6rem;
-  color: var(--doc-heading);
-  font-weight: 600;
-  line-height: 1.5;
-  text-decoration: none;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.doc-guide-links dd a::after {
-  content: "→";
-  flex: none;
-  color: var(--doc-accent);
-  transition: transform 0.15s ease;
-}
-
-.doc-guide-links dd a:hover {
-  background: var(--doc-accent-soft);
-  color: var(--doc-accent);
-}
-
-.doc-guide-links dd a:hover::after {
-  transform: translateX(3px);
+@media (max-width: 44rem) {
+  .doc-guide-links > div {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- Blockquote ---------- */
@@ -275,7 +222,6 @@
   background: var(--doc-code-bg);
   padding: 1rem 1.15rem;
   color: var(--doc-code-text);
-  font-family: var(--doc-mono);
   font-size: 0.875rem;
   line-height: 1.7;
   letter-spacing: 0;
@@ -285,10 +231,6 @@
   -webkit-overflow-scrolling: touch;
 }
 
-.doc-prose pre code {
-  font-family: inherit;
-}
-
 .doc-prose :not(pre)>code,
 .doc-prose kbd {
   border: 1px solid var(--doc-border);
@@ -296,7 +238,6 @@
   background: var(--doc-accent-soft);
   padding: 0.1em 0.4em;
   color: var(--doc-accent-hover);
-  font-family: var(--doc-mono);
   font-size: 0.875em;
   letter-spacing: 0;
   box-decoration-break: clone;
@@ -322,7 +263,6 @@
 
 .doc-code-toolbar .doc-code-lang {
   margin-inline-end: auto;
-  font-family: var(--doc-mono);
   letter-spacing: 0.04em;
   text-transform: lowercase;
 }
@@ -390,7 +330,7 @@
 .doc-prose th {
   color: var(--doc-heading);
   font-weight: 600;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .doc-prose tbody td {
@@ -441,5 +381,23 @@
   .doc-prose *,
   .doc-code-toolbar * {
     transition: none !important;
+  }
+}
+@media (max-width: 40rem) {
+  .doc-prose {
+    font-size: 0.96rem;
+  }
+
+  .doc-prose table {
+    font-size: 0.86rem;
+    table-layout: fixed;
+  }
+
+  .doc-prose th:first-child:nth-last-child(2) {
+    width: 37%;
+  }
+
+  .doc-prose h3 {
+    font-size: 1.08rem;
   }
 }

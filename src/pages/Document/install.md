@@ -4,15 +4,15 @@ title: インストール
 description: Windows 版のインストール方法と、更新の仕組みです。
 ---
 
-Windows では、Python を入れずに使える **Setup** を用意しています。
+Windows 10 / 11（64 ビット）向けに、Python を入れずに使えるインストーラーを用意しています。
 
 ## インストールする
 
-1. [GitHub Releases](https://github.com/ayane0857/doki/releases/download/latest/PotteryVolume-Setup.exe) から `PotteryVolume-Setup.exe` をダウンロードします。
-2. 実行して、画面の案内に従います。「インストール準備完了」で「インストール」を押すと、取得と展開が始まります。
+1. [安定版のインストーラー](https://github.com/ayane0857/doki/releases/latest/download/PotteryVolume-Setup.exe)をダウンロードします。最新の変更を試すには、[先行版（latest）](https://github.com/ayane0857/doki/releases/download/latest/PotteryVolume-Setup.exe)を選びます。
+2. `PotteryVolume-Setup.exe` を実行し、画面の案内に従います。「インストール準備完了」で「インストール」を押すと、取得と展開が始まります。
 3. インストール後は、スタートメニューなどのショートカットから起動できます。
 
-> Setup は小さな本体だけで、GUI の中身はインストール中に GitHub からダウンロードし、SHA-256 で検証してから入れます。そのため**インターネット接続**が必要です。
+> インストール中にアプリ本体を GitHub からダウンロードするため、**インターネット接続**が必要です。
 
 ### 必要な空き容量
 
@@ -24,7 +24,7 @@ Windows では、Python を入れずに使える **Setup** を用意していま
 
 ## 更新する
 
-GUI は起動時にバックグラウンドで新しい版を確認します。見つかると通知が出るので、次から選べます。
+起動時に、先行版（latest）に更新があるかを確認します。安定版をインストールした場合も、更新先は先行版です。更新が見つかると、次の操作を選べます。
 
 | 選択肢 | 動作 |
 | --- | --- |

@@ -1,46 +1,43 @@
-# Astro Starter Kit: Basics
+# Doki ウェブサイト
+
+土器の実測図から満水容量と器壁体積を推定する [Doki](https://github.com/ayane0857/doki/tree/master) の紹介サイトです。この `pages` ブランチでは Astro でトップページと日本語の操作ガイドを作成しています。
+
+## ローカルで確認する
+
+`package.json` の Node.js 要件を満たす環境で pnpm を使います。
 
 ```sh
-pnpm create astro@latest -- --template basics
+pnpm install --frozen-lockfile
+pnpm exec astro dev --background
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+[トップページ](http://localhost:4321/) と [ドキュメント](http://localhost:4321/Document/) を開きます。サーバーの状態確認、ログ表示、停止には以下のコマンドを使います。
 
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
-/
-├── public/
-│   └── favicon.svg
-├── src
-│   ├── assets
-│   │   └── astro.svg
-│   ├── components
-│   │   └── Welcome.astro
-│   ├── layouts
-│   │   └── Layout.astro
-│   └── pages
-│       └── index.astro
-└── package.json
+```sh
+pnpm exec astro dev status
+pnpm exec astro dev logs
+pnpm exec astro dev stop
 ```
 
-To learn more about the folder structure of an Astro project, refer to [our guide on project structure](https://docs.astro.build/en/basics/project-structure/).
+## ビルドと公開
 
-## 🧞 Commands
+`pnpm build` の出力先は `dist/` です。アプリのビルド済みファイルが同じディレクトリにある場合は、サイト用の出力先を分けてください。
 
-All commands are run from the root of the project, from a terminal:
+```sh
+pnpm build --outDir .astro/site
+pnpm exec astro preview --outDir .astro/site
+```
 
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `pnpm install`             | Installs dependencies                            |
-| `pnpm dev`             | Starts local dev server at `localhost:4321`      |
-| `pnpm build`           | Build your production site to `./dist/`          |
-| `pnpm preview`         | Preview your build locally, before deploying     |
-| `pnpm astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `pnpm astro -- --help` | Get help using the Astro CLI                     |
+`pages` ブランチへのプッシュで [GitHub Pages のワークフロー](.github/workflows/deploy.yml) が実行されます。
 
-## 👀 Want to learn more?
+## 編集箇所
 
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+- [トップページ](src/pages/index.astro)
+- [操作ガイド](src/pages/Document) と [目次・ページ送り](src/layouts/DocsLayout.astro)
+- [配布先の URL](src/site.ts) と [インストール手順](src/pages/Document/install.md)
+
+## 画像について
+
+[土器のロゴ](public/favicon.svg) から書き出した [ICO ファイル](public/favicon.ico) を [Windows 版のアイコン](https://github.com/ayane0857/doki/blob/master/src/doki/gui/doki.ico) と共通で使っています。フォントとアイコンのライセンスは [THIRD_PARTY_LICENSES.txt](public/THIRD_PARTY_LICENSES.txt) に記載しています。
+
+[計算結果](src/assets/images/application.png) と [輪郭プレビュー](src/assets/images/contours.png) は Doki v0.1.13 のソースから起動した GUI で撮影しました。[実測図と目盛りのサンプル](https://github.com/ayane0857/doki/tree/v0.1.13/tests/fixtures) を使い、線長 436 px に対して実寸 100 mm を指定しています。

@@ -11,5 +11,9 @@ export default defineConfig({
     plugins: [tailwindcss()]
   },
   site: 'https://doki.ayane0857.net/',
-  integrations: [icon()]
+  redirects: {
+    '/Document/mnt_user-data_outputs_doki_src_pages_Document_index': '/Document/'
+  },
+  devToolbar: { enabled: false },
+  integrations: [icon({ include: { mdi: ['github'] } })]
 });

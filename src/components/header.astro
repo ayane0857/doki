@@ -1,18 +1,143 @@
 ---
-const path = Astro.url.pathname.replace(/\/$/, "");
-const isDocs = path === "/Document" || path.startsWith("/Document/");
+import { ArrowUpRight, Menu, X } from "@lucide/astro";
+import { Icon } from "astro-icon/components";
+import { repository } from "../site";
+
+const isDocs = Astro.url.pathname.startsWith("/Document");
 ---
 
-<header class="sticky top-0 z-50 border-b border-neutral-200 bg-white">
-  <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-    <a href="/" class="font-semibold tracking-tight text-neutral-900">Doki</a>
-    <nav aria-label="メイン" class="flex items-center gap-4 text-sm sm:gap-6">
-      <a
-        href="/Document"
-        aria-current={path === "/Document" ? "page" : undefined}
-        class:list={["underline-offset-4 hover:underline", isDocs ? "font-semibold text-neutral-900" : "text-neutral-600"]}
-      >ドキュメント</a>
-      <a href="https://github.com/ayane0857/doki" target="_blank" rel="noopener noreferrer" class="text-neutral-600 underline-offset-4 hover:underline">GitHub</a>
+<header class="masthead">
+  <div class="shell">
+    <a href="/" class="brand" aria-label="Doki ホーム">
+      <img src="/favicon.svg" width="39" height="39" alt="" />
+      Doki
+    </a>
+    <nav aria-label="メイン">
+      <button type="button" aria-expanded="false" aria-controls="site-menu" aria-label="メニュー">
+        <Menu class="open-icon" />
+        <X class="close-icon" />
+      </button>
+      <div id="site-menu">
+        <a href="/#usage">使い方</a>
+        <a href="/Document/" aria-current={isDocs ? "location" : undefined}>ドキュメント</a>
+        <a href={repository} target="_blank" rel="noopener noreferrer" class="github">
+          <Icon name="mdi:github" width="22" height="22" aria-hidden="true" />
+          GitHub
+          <ArrowUpRight size={15} />
+        </a>
+      </div>
     </nav>
   </div>
 </header>
+
+<script>
+  const nav = document.querySelector<HTMLElement>(".masthead nav")!;
+  const menu = nav.querySelector("button")!;
+  nav.classList.add("collapsible");
+
+  function closeMenu() {
+    menu.setAttribute("aria-expanded", "false");
+  }
+
+  menu.addEventListener("click", () => {
+    menu.setAttribute("aria-expanded", String(menu.getAttribute("aria-expanded") !== "true"));
+  });
+  document.addEventListener("click", (event) => {
+    if (!menu.contains(event.target as Node)) closeMenu();
+  });
+  document.addEventListener("focusin", (event) => {
+    if (!nav.contains(event.target as Node)) closeMenu();
+  });
+  nav.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+      closeMenu();
+      menu.focus();
+    }
+  });
+</script>
+
+<style>
+  .masthead {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--paper);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .shell, .brand, #site-menu, .github {
+    display: flex;
+    align-items: center;
+  }
+
+  .shell {
+    min-height: calc(var(--header-height) - 1px);
+    justify-content: space-between;
+  }
+
+  .brand {
+    gap: 0.55rem;
+    font-size: 1.75rem;
+    letter-spacing: -0.03em;
+    font-weight: 730;
+    line-height: 1;
+  }
+
+  #site-menu {
+    gap: clamp(1.6rem, 3vw, 2.75rem);
+    font-size: 0.92rem;
+    font-weight: 500;
+  }
+
+  #site-menu a[aria-current] { color: var(--clay); }
+
+  .github {
+    border-left: 1px solid var(--rule);
+    padding-left: clamp(1.6rem, 3vw, 2.75rem);
+    gap: 0.45rem;
+    font-weight: 650;
+    letter-spacing: 0;
+  }
+
+  button, button[aria-expanded="true"] .open-icon, button[aria-expanded="false"] .close-icon {
+    display: none;
+  }
+
+  @media (max-width: 42rem) {
+    .brand { font-size: 1.65rem; }
+    .brand img { width: 2.1rem; }
+    .shell { flex-wrap: wrap; }
+    nav:not(.collapsible) { width: 100%; }
+    .collapsible button {
+      display: grid;
+      place-items: center;
+      margin-right: -0.6rem;
+      width: 44px;
+      height: 44px;
+      cursor: pointer;
+    }
+    #site-menu {
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      padding-block: 0.75rem;
+    }
+    .collapsible #site-menu {
+      display: none;
+      position: absolute;
+      top: 100%;
+      inset-inline: 0;
+      max-height: calc(100dvh - var(--header-height));
+      overflow-y: auto;
+      background: var(--paper);
+      border-block: 1px solid var(--rule);
+      box-shadow: 0 12px 18px #412d1612;
+      padding-inline: 5.5%;
+      font-size: 1rem;
+    }
+    .collapsible button[aria-expanded="true"] + #site-menu { display: grid; }
+    .collapsible a { padding-block: 0.65rem; }
+    .github { padding: 0; border: 0; }
+  }
+</style>

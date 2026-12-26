@@ -1,1 +1,64 @@
 @import "tailwindcss";
+@import "@fontsource-variable/noto-sans-jp";
+
+:root {
+  --paper: #fff;
+  --tint: #f7f7f6;
+  --ink: #232322;
+  --text: #484847;
+  --muted: #686865;
+  --rule: #e5e5e3;
+  --clay: #af4b2a;
+  --clay-dark: #913b1e;
+  --header-height: 4.5rem;
+}
+
+html {
+  scroll-padding-top: var(--header-height);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "Noto Sans JP Variable", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+pre, code, kbd, samp {
+  font-family: inherit;
+}
+
+body {
+  display: flex;
+  min-height: 100svh;
+  flex-direction: column;
+}
+
+.shell {
+  width: min(1160px, 88%);
+  margin-inline: auto;
+}
+
+::selection {
+  background: #f0d5c3;
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 5px;
+}
+
+a, button {
+  transition: color 160ms, background-color 160ms, border-color 160ms;
+}
+
+a:hover {
+  color: var(--clay);
+}
+
+@media (max-width: 48rem) {
+  :root { --header-height: 4.25rem; }
+  .shell { width: 89%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}

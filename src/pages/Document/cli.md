@@ -8,16 +8,17 @@ CLI 版は GUI を開かずに、画像を解析して結果を出力します�
 
 ## 基本
 
-Windows の配布版は、PowerShell から次のように実行します。画像のパスは実際の場所に置き換えてください。
+GitHub Releases の Windows インストーラーには GUI 版が入っています。CLI 版は[ソースコード](https://github.com/ayane0857/doki)から使えます。Python 環境でプロジェクトのフォルダーを開き、最初に依存ライブラリをインストールします。
+
+```powershell
+python -m pip install -r requirements.txt
+python src/pottery_volume.py input.png --scale-mm-per-px 0.5 --debug-dir out
+```
+
+[ビルド手順](https://github.com/ayane0857/doki/blob/master/README_BUILD.md)で CLI 版を作成した場合は、PowerShell で次のように実行します。画像のパスは実際の場所に置き換えてください。
 
 ```powershell
 .\PotteryVolume.exe "C:\data\pottery.png" --scale-mm-per-px 0.13
-```
-
-ソースから動かす場合は、`PotteryVolume.exe` の代わりに `python src/pottery_volume.py` を使います。
-
-```powershell
-python src/pottery_volume.py input.png --scale-mm-per-px 0.5 --debug-dir out
 ```
 
 > 配布フォルダーでは、`PotteryVolume.exe` と `_internal` フォルダーを同じ場所に置いてください。
@@ -52,7 +53,7 @@ python src/pottery_volume.py input.png --scale-mm-per-px 0.5 --debug-dir out
 .\PotteryVolume.exe "C:\data\pottery.png" --scale-mm-per-px 0.13 --debug-dir ".\debug" --json-out ".\result.json"
 ```
 
-JSON は、指定したときだけ保存されます。
+JSON は、指定したときだけ保存されます。入力画像と出力ファイル、または出力ファイル同士のパスが重なると、ファイルを書き込む前に計算が止まります。別のファイル名かフォルダーを指定してください。
 
 ## 画像のパスをドラッグで入力する
 

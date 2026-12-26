@@ -4,10 +4,11 @@ import Header from "../components/header.astro";
 import Footer from "../components/footer.astro";
 
 interface Props {
-  title?: string;
+  title: string;
   description?: string;
 }
-const { title = "Doki", description = "Windows 向けのオープンソースアプリ" } = Astro.props;
+const { title, description = "土器の実測図から満水容量と器壁体積を推定する Windows アプリ、Doki。" } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
 <!doctype html>
@@ -16,9 +17,17 @@ const { title = "Doki", description = "Windows 向けのオープンソースア
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={canonical} />
+    <meta property="og:site_name" content="Doki" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content="ja_JP" />
     <title>{title}</title>
   </head>
-  <body class="min-h-screen">
+  <body>
     <Header />
     <slot />
     <Footer />
