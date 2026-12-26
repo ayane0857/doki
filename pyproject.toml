@@ -39,6 +39,9 @@ where = ["src"]
 include = ["doki", "doki.*"]
 namespaces = false
 
+[tool.setuptools.package-data]
+"doki.gui" = ["doki.ico"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 

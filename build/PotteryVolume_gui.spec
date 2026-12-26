@@ -5,8 +5,10 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 ROOT = Path.cwd()
 SRC = ROOT / 'src'
+APP_ICON = SRC / 'doki' / 'gui' / 'doki.ico'
 
 datas = [
+    (str(APP_ICON), 'doki/gui'),
     (str(ROOT / 'THIRD_PARTY_LICENSES.txt'), '.'),
     (str(ROOT / 'docs/gui/README.txt'), '.'),
     (str(ROOT / 'build/BUILD_INFO.json'), '.'),
@@ -128,6 +130,7 @@ exe = EXE(
     [],
     exclude_binaries=True,
     name='PotteryVolume_gui',
+    icon=str(APP_ICON),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

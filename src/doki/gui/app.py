@@ -224,11 +224,12 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
     sys.excepthook = _logging_excepthook
 
     from PySide6.QtCore import QSettings, Qt, QTimer
-    from PySide6.QtGui import QColor, QFont, QPainter, QPalette, QPixmap
+    from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
     from PySide6.QtWidgets import QApplication, QMessageBox, QSplashScreen
 
     instance = QApplication.instance()
     app = instance if isinstance(instance, QApplication) else QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("doki.ico"))))
     _install_gui_exception_hook(QMessageBox, log_path, app.exit)
     splash_pixmap = QPixmap(520, 260)
     splash_pixmap.fill(QColor("#1f2937"))

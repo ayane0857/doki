@@ -42,6 +42,7 @@ SetupLogging=yes
 UsePreviousAppDir=yes
 UninstallDisplayName=PotteryVolume
 UninstallDisplayIcon={app}\PotteryVolume_gui\PotteryVolume_gui.exe
+SetupIconFile=..\..\src\doki\gui\doki.ico
 OutputDir=..\dist
 OutputBaseFilename=PotteryVolume-Setup
 Compression=lzma2
