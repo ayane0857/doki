@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QActionGroup
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -250,6 +250,19 @@ def _build_ui(self: MainWindow) -> None:
         spin.valueChanged.connect(self._analysis_settings_changed)
     self.profile_mode.currentTextChanged.connect(self._analysis_settings_changed)
     self.adaptive.toggled.connect(self._analysis_settings_changed)
+
+
+def _build_file_menu(self: MainWindow) -> None:
+    menu = self.menuBar().addMenu("ファイル")
+    open_image = menu.addAction("土器実測図を開く…")
+    open_image.setShortcut(QKeySequence.StandardKey.Open)
+    open_image.triggered.connect(self.browse_image)
+    self.save_result_action = menu.addAction("計算結果を JSON で保存…")
+    self.save_result_action.setShortcut(QKeySequence.StandardKey.Save)
+    self.save_result_action.triggered.connect(self.save_result_as)
+    menu.addSeparator()
+    history = menu.addAction("測定履歴…")
+    history.triggered.connect(self.show_history)
 
 
 def _build_view_menu(self: MainWindow) -> None:

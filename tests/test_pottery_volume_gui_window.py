@@ -339,6 +339,68 @@ def test_json_save_error_keeps_previous_file_and_current_measurement(
     assert warnings[0] in window.log.toPlainText()
 
 
+def test_save_current_json_keeps_corrections_and_analysis_settings(tmp_path, qt_widget, monkeypatch):
+    import json
+
+    from PySide6.QtWidgets import QDialog, QFileDialog
+
+    from doki.cli import analyze_detailed
+
+    image = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(image)
+    qt_widget(window)
+    assert not window.save_result_action.isEnabled()
+    output = analyze_detailed(window._analysis_params())
+    window._analysis_finished(AnalysisFinished(window.analysis_generation, output))
+    output.result["warnings"].append("輪郭を手動補正しました。")
+    assert window.save_result_action.isEnabled()
+    destination = tmp_path / "補正後.json"
+    monkeypatch.setattr(QFileDialog, "selectedFiles", lambda _: [str(destination)])
+    monkeypatch.setattr(QFileDialog, "exec", lambda _: QDialog.DialogCode.Rejected)
+    window.save_result_action.trigger()
+    assert not destination.exists()
+    monkeypatch.setattr(QFileDialog, "exec", lambda _: QDialog.DialogCode.Accepted)
+    window.save_result_action.trigger()
+    assert json.loads(destination.read_text(encoding="utf-8")) == output.result
+    assert "保存しました" in window.status.text()
+    assert window.current_analysis is output and len(window.history) == 1
+    assert not window.json_edit.text() and output.params.json_out is None
+    window.image_edit.clear()
+    assert not window.save_result_action.isEnabled()
+
+
+def test_save_dialog_cannot_overwrite_source_or_export_stale_result(tmp_path, qt_widget, monkeypatch):
+    from PySide6.QtWidgets import QDialog, QFileDialog, QMessageBox
+
+    from doki.cli import analyze_detailed
+
+    image = tmp_path / "土器.png"
+    original = (Path(__file__).parent / "fixtures/pottery_image.png").read_bytes()
+    image.write_bytes(original)
+    window = MainWindow(image)
+    qt_widget(window)
+    output = analyze_detailed(window._analysis_params())
+    window._analysis_finished(AnalysisFinished(window.analysis_generation, output))
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+    monkeypatch.setattr(QFileDialog, "exec", lambda _: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(QFileDialog, "selectedFiles", lambda _: [str(image)])
+    window.save_result_action.trigger()
+    assert len(warnings) == 1
+    assert image.read_bytes() == original
+
+    def change_input(_dialog):
+        window.image_edit.clear()
+        return QDialog.DialogCode.Accepted
+
+    destination = tmp_path / "古い結果.json"
+    monkeypatch.setattr(QFileDialog, "exec", change_input)
+    monkeypatch.setattr(QFileDialog, "selectedFiles", lambda _: [str(destination)])
+    window.save_result_action.trigger()
+    assert not destination.exists()
+    assert "保存を中止" in window.status.text()
+
+
 def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget):
     window = MainWindow(None)
     qt_widget(window)

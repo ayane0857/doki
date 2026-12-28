@@ -13,7 +13,6 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
-    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -32,6 +31,7 @@ from doki.gui.helpers import (
     outer_volume,
     spreadsheet_cell,
 )
+from doki.gui.window.export import choose_export_path
 
 if TYPE_CHECKING:
     from doki.gui.window.main import MainWindow
@@ -128,16 +128,9 @@ class HistoryTable(QTableWidget):
 
     def save_csv(self) -> None:
         documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
-        dialog = QFileDialog(self, "測定履歴を保存", documents, "CSV ファイル (*.csv)")
-        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
-        dialog.setDefaultSuffix("csv")
-        dialog.selectFile("測定履歴.csv")
-        try:
-            if dialog.exec() != QDialog.DialogCode.Accepted:
-                return
-            path = Path(dialog.selectedFiles()[0])
-        finally:
-            dialog.deleteLater()
+        path = choose_export_path(self, "測定履歴を保存", Path(documents) / "測定履歴.csv")
+        if path is None:
+            return
         try:
             self.write_csv(path)
         except (OSError, ValueError, csv.Error) as exc:

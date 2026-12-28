@@ -29,6 +29,7 @@ from doki.analysis.visualization import detection_overlay
 from doki.cli import AnalysisOutput
 from doki.gui.helpers import outer_volume
 from doki.gui.profile_editor import ProfileEditorDialog
+from doki.gui.window.export import choose_export_path
 
 if TYPE_CHECKING:
     from doki.gui.window.main import MainWindow
@@ -174,8 +175,34 @@ def _preview_dialog_closed(self: MainWindow, dialog: QDialog) -> None:
 
 
 def _enable_result_actions(self: MainWindow, enabled: bool) -> None:
+    self.save_result_action.setEnabled(enabled)
     for button in (self.preview_button, self.profile_button, *self.result_copy_buttons):
         button.setEnabled(enabled)
+
+
+def save_result_as(self: MainWindow) -> None:
+    """Export the displayed measurement, including edits, without rerunning analysis."""
+    output = self.current_analysis
+    if output is None:
+        return
+    suggested = output.params.json_out
+    if suggested is None or suggested.suffix.lower() != ".json":
+        suggested = output.params.input_path.with_suffix(".json")
+    path = choose_export_path(self, "計算結果を JSON で保存", suggested)
+    if path is None:
+        return
+    if self.current_analysis is not output:
+        self.status.setText("解析結果が変更されたため、保存を中止しました。")
+        return
+    try:
+        if path.suffix.lower() != ".json":
+            raise ValueError("保存先のファイル名は .json で終わるようにしてください。")
+        validate_output_paths(replace(output.params, json_out=path), self._current_scale_path())
+        write_result_json(path, output.result)
+    except (OSError, ValueError) as exc:
+        QMessageBox.warning(self, "JSON の保存エラー", f"計算結果を保存できませんでした。\n{path}\n{exc}")
+        return
+    self.status.setText(f"計算結果を保存しました: {path}")
 
 
 def _refresh_result(self: MainWindow) -> None:

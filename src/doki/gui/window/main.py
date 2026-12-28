@@ -80,6 +80,7 @@ class MainWindow(QMainWindow):
     preview_button: QPushButton
     profile_button: QPushButton
     result_copy_buttons: list[QPushButton]
+    save_result_action: QAction
     theme_actions: dict[str, QAction]
     dark_mode_action: QAction
     check_updates_action: QAction
@@ -129,6 +130,7 @@ class MainWindow(QMainWindow):
         ) = None
         self.scale_detection_path: Path | None = None
         self.current_analysis: AnalysisOutput | None = None
+        self._build_file_menu()
         self._build_ui()
         self._build_view_menu()
         if initial:
@@ -136,6 +138,7 @@ class MainWindow(QMainWindow):
 
     # Bind the extracted handlers to this QObject for Qt signal delivery.
     _build_ui = _layout._build_ui
+    _build_file_menu = _layout._build_file_menu
     _build_view_menu = _layout._build_view_menu
     _set_theme = _layout._set_theme
     _path_row = _layout._path_row
@@ -189,6 +192,7 @@ class MainWindow(QMainWindow):
 
     _refresh_result = _results._refresh_result
     _enable_result_actions = _results._enable_result_actions
+    save_result_as = _results.save_result_as
     _show_analysis_preview = _results._show_analysis_preview
     _preview_option_changed = _results._preview_option_changed
     _preview_dialog_closed = _results._preview_dialog_closed
