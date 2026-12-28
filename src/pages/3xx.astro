@@ -1,0 +1,25 @@
+---
+import type { RedirectPageProps as Props } from "astro";
+
+// Astro also renders 3xx.html on its own, without a redirect destination.
+const { to = "/", delay = 0 } = Astro.props;
+---
+
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <title>ページが移動しました | DOSSOK</title>
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={new URL(to, Astro.site)} />
+    <script define:vars={{ to }}>
+      if (to.startsWith("/document/") && (location.search || location.hash)) {
+        location.replace(to + location.search + location.hash);
+      }
+    </script>
+    <meta http-equiv="refresh" content={`${delay};url=${to}`} />
+  </head>
+  <body>
+    <a href={to}>移動先のページを開く</a>
+  </body>
+</html>

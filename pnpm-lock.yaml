@@ -8,9 +8,6 @@ importers:
 
   .:
     dependencies:
-      '@astrojs/sitemap':
-        specifier: ^3.7.8
-        version: 3.7.8
       '@fontsource-variable/noto-sans-jp':
         specifier: ^6.0.0
         version: 6.0.0
@@ -29,6 +26,9 @@ importers:
       astro-icon:
         specifier: ^1.2.0
         version: 1.2.0
+      sitemap:
+        specifier: ^10.0.0
+        version: 10.0.0
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -121,9 +121,6 @@ packages:
 
   '@astrojs/runtime@0.1.2':
     resolution: {integrity: sha512-qLNoKPjASZmKtkvQNYqax7DHIe5+0TC1PX8n2AkA87Bv+JxiaFZtPepdm0lwcRbL/jLoiRvHXVCliFC1CRFQxA==}
-
-  '@astrojs/sitemap@3.7.8':
-    resolution: {integrity: sha512-lr8eMIai3zuuLKhDMFsiCyw7TzE4yZnoVD75Y8rXRCADeRepu+vVYFHCjFWLy0W2CYHoGALjgHHANCme/9QU0A==}
 
   '@astrojs/telemetry@3.4.2':
     resolution: {integrity: sha512-2JOMRUxJrBSfiVDfeKLv1wBmvSIx1Y6u2YEO8awZ9qSq3u/rNAiUyFdOYi8dHv91kHrmYEQX7pRDw0J4xyj3UA==}
@@ -1666,11 +1663,6 @@ snapshots:
     dependencies:
       '@oslojs/encoding': 1.1.0
       clsx: 2.1.1
-
-  '@astrojs/sitemap@3.7.8':
-    dependencies:
-      sitemap: 10.0.0
-      zod: 4.6.7
 
   '@astrojs/telemetry@3.4.2':
     dependencies:

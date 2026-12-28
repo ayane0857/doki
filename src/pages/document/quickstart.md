@@ -4,7 +4,7 @@ title: GUI で土器の容量と体積を計算する
 description: サンプルの実測図を使って、DOSSOK で土器の満水容量と器壁体積を計算します。スケールの設定から Excel への貼り付けまで、画面に沿って操作を試せます。
 ---
 
-[インストール](/Document/install/)後、スタートメニューから起動します。配布フォルダーから使う場合は `PotteryVolume_gui.exe`、ソースから使う場合は `python src/pottery_volume_gui.pyw` を実行してください。
+[インストール](/document/install/)後、スタートメニューから起動します。配布フォルダーから使う場合は `PotteryVolume_gui.exe`、ソースから使う場合は `python src/pottery_volume_gui.pyw` を実行してください。
 
 ## 1. 土器画像を選ぶ
 
@@ -50,7 +50,7 @@ description: サンプルの実測図を使って、DOSSOK で土器の満水容
 
 - 「詳細設定」で回転軸 x や切り出し範囲を調整して、再計算する
 - デバッグ出力先を指定して、検出結果を重ね合わせ画像で確認する
-- [輪郭を手動で補正](/Document/contour-adjustment/)する
+- [輪郭を手動で補正](/document/contour-adjustment/)する
 
 ## 4. 結果をコピーする
 

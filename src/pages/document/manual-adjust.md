@@ -31,7 +31,7 @@ OCR で mm・cm・m の表記と数値を読み、文字の領域を線候補か
 
 ## 輪郭を直す
 
-点の追加や移動、再計算の手順は[輪郭の手動補正](/Document/contour-adjustment/)を参照してください。
+点の追加や移動、再計算の手順は[輪郭の手動補正](/document/contour-adjustment/)を参照してください。
 
 ## 回転軸を直す
 

@@ -24,7 +24,7 @@ description: DOSSOK が出力する器高・口径・満水容量・器壁体積
 2. 断面の閉領域（`section_closed.png`、`section_mask.png`）が器壁だけを覆っているか見る
 3. 半径の変化（`profiles.png`）に不自然な飛びがないか見る
 
-ずれていたら、GUI の[輪郭の手動補正](/Document/contour-adjustment/)や[回転軸の調整](/Document/manual-adjust/#回転軸を直す)を試してください。コマンドラインで実寸を指定する方法は[スケール指定オプション](/Document/cli/)を参照してください。
+ずれていたら、GUI の[輪郭の手動補正](/document/contour-adjustment/)や[回転軸の調整](/document/manual-adjust/#回転軸を直す)を試してください。コマンドラインで実寸を指定する方法は[スケール指定オプション](/document/cli/)を参照してください。
 
 > 軸対称でない器形や、遠近歪みのある写真は誤差が大きくなります。
 

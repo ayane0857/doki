@@ -3,7 +3,7 @@ import { ArrowUpRight, Menu, X } from "@lucide/astro";
 import { Icon } from "astro-icon/components";
 import { repository } from "../site";
 
-const isDocs = Astro.url.pathname.startsWith("/Document");
+const isDocs = Astro.url.pathname.startsWith("/document");
 ---
 
 <header class="masthead">
@@ -19,7 +19,7 @@ const isDocs = Astro.url.pathname.startsWith("/Document");
       </button>
       <div id="site-menu">
         <a href="/#usage">使い方</a>
-        <a href="/Document/" aria-current={isDocs ? "location" : undefined}>ドキュメント</a>
+        <a href="/document/" aria-current={isDocs ? "location" : undefined}>ドキュメント</a>
         <a href={repository} target="_blank" rel="noopener noreferrer" class="github">
           <Icon name="mdi:github" width="22" height="22" aria-hidden="true" />
           GitHub

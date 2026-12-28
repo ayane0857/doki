@@ -8,24 +8,24 @@ description: DOSSOK で土器の実測図から満水容量と器壁体積を求
   <div>
     <dt>初めて使う</dt>
     <dd>
-      <a href="/Document/install/">インストール</a>
-      <a href="/Document/quickstart/">GUI の使い方</a>
+      <a href="/document/install/">インストール</a>
+      <a href="/document/quickstart/">GUI の使い方</a>
     </dd>
   </div>
   <div>
     <dt>検出のずれを直す</dt>
     <dd>
-      <a href="/Document/manual-adjust/">スケールと回転軸の調整</a>
-      <a href="/Document/contour-adjustment/">輪郭の手動補正</a>
+      <a href="/document/manual-adjust/">スケールと回転軸の調整</a>
+      <a href="/document/contour-adjustment/">輪郭の手動補正</a>
     </dd>
   </div>
   <div>
     <dt>コマンドで操作する</dt>
-    <dd><a href="/Document/cli/">コマンドラインで使う</a></dd>
+    <dd><a href="/document/cli/">コマンドラインで使う</a></dd>
   </div>
   <div>
     <dt>計算結果を確認する</dt>
-    <dd><a href="/Document/output/">出力の見方</a></dd>
+    <dd><a href="/document/output/">出力の見方</a></dd>
   </div>
 </dl>
 
@@ -33,7 +33,7 @@ description: DOSSOK で土器の実測図から満水容量と器壁体積を求
 
 白地に黒線で、中央の回転軸とその右側の断面が描かれた実測図を使います。器壁を塗りつぶす必要はありません。PNG、JPEG、BMP、TIFF に対応しています。
 
-容量を mL で求めるには、図と同じ縮尺の目盛り画像か、器高などの実寸も用意してください。[GUI の使い方](/Document/quickstart/)では、サンプル画像を使って計算を試せます。
+容量を mL で求めるには、図と同じ縮尺の目盛り画像か、器高などの実寸も用意してください。[GUI の使い方](/document/quickstart/)では、サンプル画像を使って計算を試せます。
 
 ## 容量と体積の求め方
 

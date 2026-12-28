@@ -12,13 +12,13 @@
     "astro": "astro"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.8",
     "@fontsource-variable/noto-sans-jp": "^6.0.0",
     "@iconify-json/mdi": "^1.2.3",
     "@lucide/astro": "^1.84.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.13",
     "astro-icon": "^1.2.0",
+    "sitemap": "^10.0.0",
     "tailwindcss": "^4.3.5"
   }
 }

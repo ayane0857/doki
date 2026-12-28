@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm exec astro dev --background
 ```
 
-[トップページ](http://localhost:4321/) と [ドキュメント](http://localhost:4321/Document/) を開きます。サーバーの状態確認、ログ表示、停止には以下のコマンドを使います。
+[トップページ](http://localhost:4321/) と [ドキュメント](http://localhost:4321/document/) を開きます。サーバーの状態確認、ログ表示、停止には以下のコマンドを使います。
 
 ```sh
 pnpm exec astro dev status
@@ -30,13 +30,13 @@ pnpm exec astro preview --outDir .astro/site
 
 `pages` ブランチへのプッシュで [GitHub Pages のワークフロー](.github/workflows/deploy.yml) が実行されます。
 
-ビルド時に `@astrojs/sitemap` が `/sitemap-index.xml` と `/sitemap-0.xml` を生成します。[robots.txt](src/pages/robots.txt.ts) と各ページの `<head>` からサイトマップを参照できます。公開 URL は [astro.config.mjs](astro.config.mjs) の `site` で設定します。
+ビルド時に公開ページの URL を [sitemap.xml](https://doki.ayane0857.net/sitemap.xml) にまとめます。[robots.txt](src/pages/robots.txt.ts) と各ページの `<head>` から参照できます。[astro.config.mjs](astro.config.mjs) で公開 URL と旧パス `/Document/` から `/document/` への転送を設定しています。
 
 ## 編集箇所
 
 - [トップページ](src/pages/index.astro)
-- [操作ガイド](src/pages/Document) と [目次・ページ送り](src/layouts/DocsLayout.astro)
-- [配布先の URL](src/site.ts) と [インストール手順](src/pages/Document/install.md)
+- [操作ガイド](src/pages/document) と [目次・ページ送り](src/layouts/DocsLayout.astro)
+- [配布先の URL](src/site.ts) と [インストール手順](src/pages/document/install.md)
 
 ## 画像について
 

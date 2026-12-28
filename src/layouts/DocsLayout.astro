@@ -7,24 +7,24 @@ interface Props {
   description?: string;
 }
 const { title, description } = Astro.props;
-const root = "/Document/";
+const root = "/document/";
 const path = Astro.url.pathname.replace(/\/?$/, "/");
 const sidebar = [
   {
     group: "はじめに",
     items: [
       { label: "概要", href: root },
-      { label: "インストール", href: "/Document/install/" },
-      { label: "GUI の使い方", href: "/Document/quickstart/" },
+      { label: "インストール", href: "/document/install/" },
+      { label: "GUI の使い方", href: "/document/quickstart/" },
     ],
   },
   {
     group: "調整と出力",
     items: [
-      { label: "スケールと回転軸の調整", href: "/Document/manual-adjust/" },
-      { label: "輪郭の手動補正", href: "/Document/contour-adjustment/" },
-      { label: "出力の見方", href: "/Document/output/" },
-      { label: "コマンドラインで使う", href: "/Document/cli/" },
+      { label: "スケールと回転軸の調整", href: "/document/manual-adjust/" },
+      { label: "輪郭の手動補正", href: "/document/contour-adjustment/" },
+      { label: "出力の見方", href: "/document/output/" },
+      { label: "コマンドラインで使う", href: "/document/cli/" },
     ],
   },
 ];
