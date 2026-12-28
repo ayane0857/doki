@@ -8,7 +8,7 @@ import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Signal, Slot
+from PySide6.QtCore import QThread, Signal, Slot
 
 from doki.analysis.core import read_image
 from doki.analysis.pipeline import validate_output_paths
@@ -57,26 +57,28 @@ class WorkerFailed:
     summary: str
 
 
-class UpdateCheckWorker(QObject):
+# Each run() is a single blocking task. The QThread object stays in the GUI
+# thread, which also owns its deletion. Never drop a moved QObject from Python
+# while the worker thread is processing its deferred deletion.
+class UpdateCheckWorker(QThread):
     """Check the latest release without blocking the GUI event loop."""
 
-    finished = Signal(str)
+    succeeded = Signal(str)
     failed = Signal(str)
 
-    @Slot()
     def run(self) -> None:
         try:
-            self.finished.emit(resolve_latest_release())
+            self.succeeded.emit(resolve_latest_release())
         except Exception as exc:
             logger.info("Update check failed", exc_info=True)
             self.failed.emit(str(exc))
 
 
-class SetupDownloadWorker(QObject):
+class SetupDownloadWorker(QThread):
     """Download and verify the replacement installer in a worker thread."""
 
     progress = Signal(int, int)
-    finished = Signal(object)
+    succeeded = Signal(object)
     failed = Signal(str)
     cancelled = Signal()
 
@@ -90,7 +92,6 @@ class SetupDownloadWorker(QObject):
     def cancel(self) -> None:
         self._cancel_requested.set()
 
-    @Slot()
     def run(self) -> None:
         def report_progress(received: int, total: int | None) -> bool:
             if self._cancel_requested.is_set():
@@ -111,7 +112,7 @@ class SetupDownloadWorker(QObject):
                 logger.info("Setup download failed", exc_info=True)
                 self.failed.emit(str(exc))
         else:
-            self.finished.emit(path)
+            self.succeeded.emit(path)
 
 
 def _error_summary(error: Exception) -> str:
@@ -121,8 +122,8 @@ def _error_summary(error: Exception) -> str:
     return f"{error_name}: {message}" if message else error_name
 
 
-class AnalysisWorker(QObject):
-    finished = Signal(object)
+class AnalysisWorker(QThread):
+    succeeded = Signal(object)
     failed = Signal(object)
 
     def __init__(self, params: AnalysisParams, generation: int) -> None:
@@ -130,7 +131,6 @@ class AnalysisWorker(QObject):
         self.params = params
         self.generation = generation
 
-    @Slot()
     def run(self) -> None:
         staged = None
         try:
@@ -146,7 +146,7 @@ class AnalysisWorker(QObject):
             output = analyze_detailed(params)
             if staged is not None:
                 output.params = self.params
-            self.finished.emit(AnalysisFinished(self.generation, output, staged))
+            self.succeeded.emit(AnalysisFinished(self.generation, output, staged))
         except Exception as exc:
             if staged is not None:
                 staged.cleanup()
@@ -160,8 +160,8 @@ class AnalysisWorker(QObject):
             )
 
 
-class ScaleWorker(QObject):
-    finished = Signal(object)
+class ScaleWorker(QThread):
+    succeeded = Signal(object)
     failed = Signal(object)
 
     def __init__(self, path: Path, generation: int) -> None:
@@ -169,11 +169,10 @@ class ScaleWorker(QObject):
         self.path = path
         self.generation = generation
 
-    @Slot()
     def run(self) -> None:
         try:
             labels, bars = analyze_scale_candidates(read_image(self.path))
-            self.finished.emit(ScaleFinished(self.generation, self.path, labels, bars))
+            self.succeeded.emit(ScaleFinished(self.generation, self.path, labels, bars))
         except Exception as exc:
             logger.exception("Scale worker failed for %s", self.path)
             self.failed.emit(
@@ -181,8 +180,8 @@ class ScaleWorker(QObject):
             )
 
 
-class PairWorker(QObject):
-    finished = Signal(object)
+class PairWorker(QThread):
+    succeeded = Signal(object)
     failed = Signal(object)
 
     def __init__(self, paths: PairPaths, generation: int) -> None:
@@ -190,11 +189,10 @@ class PairWorker(QObject):
         self.paths = paths
         self.generation = generation
 
-    @Slot()
     def run(self) -> None:
         try:
             result = classify_pottery_and_scale_with_candidates(*self.paths)
-            self.finished.emit(PairFinished(self.generation, self.paths, result))
+            self.succeeded.emit(PairFinished(self.generation, self.paths, result))
         except Exception as exc:
             logger.exception("Pair worker failed for %s", self.paths)
             self.failed.emit(

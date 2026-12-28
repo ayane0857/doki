@@ -45,6 +45,80 @@ def test_lazy_gui_reexports() -> None:
     """)
 
 
+def test_startup_clicks_and_repeated_worker_teardown(tmp_path: Path, monkeypatch) -> None:
+    """Run the real event loop in isolation so a native abort fails only this test."""
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    _run_python("""
+        import os
+        import threading
+        from types import SimpleNamespace
+        from PySide6.QtCore import QSettings, Qt, QTimer
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication, QMessageBox, QPushButton, QSplashScreen
+        from doki.gui import app, workers
+        from doki.gui.window import updates
+        from doki.gui.window.main import MainWindow
+
+        qt = QApplication([])
+        QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+        QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope,
+                          os.environ["LOCALAPPDATA"])
+        updates.sys = SimpleNamespace(platform="win32")
+        app._read_build_info = lambda: ("0.1.14", "a" * 40)
+        app._start_analysis_preload = lambda: None
+        checks, notices, errors, clicks = [], [], [], []
+        def resolve():
+            checks.append(threading.current_thread() is not threading.main_thread())
+            return "b" * 40
+        workers.resolve_latest_release = resolve
+        def notify(self, latest):
+            notices.append(threading.current_thread() is threading.main_thread())
+        MainWindow._show_update_available = notify
+        QMessageBox.critical = lambda *args: errors.append(args[-1])
+        def failed_callback():
+            raise RuntimeError("simulated callback failure")
+
+        def click_splash():
+            splash = next(w for w in qt.topLevelWidgets() if isinstance(w, QSplashScreen))
+            QTest.mouseClick(splash, Qt.MouseButton.LeftButton)
+            clicks.append("splash")
+        QTimer.singleShot(0, click_splash)
+        def exercise():
+            window = next((w for w in qt.topLevelWidgets() if isinstance(w, MainWindow)), None)
+            if not window or not window.isVisible() or not notices:
+                return
+            assert window.windowTitle().startswith("DOSSOK")
+            QTest.mouseClick(window.image_edit, Qt.MouseButton.LeftButton)
+            clicks.append("input")
+            if window.update_check_thread is not None:
+                return
+            assert window.check_updates_action.isEnabled()
+            if len(notices) < 100:
+                window.check_updates_on_startup()
+            elif not errors:
+                button = QPushButton(window)
+                button.clicked.connect(failed_callback)
+                QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+            else:
+                timer.stop()
+                window.close()
+        timer = QTimer()
+        timer.timeout.connect(exercise)
+        timer.start(1)
+        QTimer.singleShot(15000, lambda: qt.exit(2))
+        result = app.launch_gui()
+        import sys
+        sys.excepthook = sys.__excepthook__
+        assert result == 0, (result, errors[:2])
+        assert checks == notices == [True] * 100
+        assert clicks[0] == "splash" and clicks.count("input") >= 100
+        assert len(errors) == 1 and "simulated callback failure" in errors[0], errors[:2]
+    """)
+    log = tmp_path / "PotteryVolume" / "logs" / "pottery_volume.log"
+    assert "RuntimeError: simulated callback failure" in log.read_text(encoding="utf-8")
+
+
 def _run_python(code: str) -> None:
     src = Path(__file__).resolve().parents[1] / "src"
     result = subprocess.run(

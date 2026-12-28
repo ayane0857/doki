@@ -7,10 +7,13 @@ import re
 import threading
 import unicodedata
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from doki import windows_package
+from doki.scale.bundled_models import model_parameters
 from doki.scale.models import ScaleTextCandidate
 
 # A number directly followed by a unit. Whitespace is only allowed between the
@@ -61,6 +64,11 @@ def _ocr_engine() -> Any:
         raise RuntimeError(
             "OCRエンジンを読み込めません。RapidOCRとONNX Runtimeをインストールしてください。"
         ) from exc
+    if windows_package.has_package_identity():
+        import rapidocr
+
+        directory = Path(rapidocr.__file__).parent / "models"
+        return RapidOCR(params=model_parameters(directory))
     return RapidOCR()
 
 

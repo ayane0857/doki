@@ -15,7 +15,7 @@ if not exist build\PotteryVolume-GUI-Windows.zip exit /b 1
 if not exist build\PotteryVolume-GUI-Windows.zip.sha256 exit /b 1
 echo.
 echo Built: %~dp0..\build\dist\PotteryVolume\PotteryVolume.exe
-echo Built: %~dp0..\build\dist\PotteryVolume_gui\PotteryVolume_gui.exe
+echo Built: %~dp0..\build\dist\PotteryVolume_gui\DOSSOK.exe
 echo Built: %~dp0..\build\PotteryVolume-GUI-Windows.zip
 echo Run build\build.ps1 to build build\dist\PotteryVolume-Setup.exe.
 endlocal

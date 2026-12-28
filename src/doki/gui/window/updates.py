@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from PySide6.QtCore import Qt, QThread
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
     QMessageBox,
@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 
 
 def check_updates_on_startup(self: MainWindow) -> None:
-    if sys.platform != "win32":
+    if sys.platform != "win32" or not self.self_updates_enabled:
         return
     if self.build_commit.lower() == "dev":
         logger.debug("Source execution: automatic update checks are disabled")
@@ -40,7 +40,7 @@ def check_updates_on_startup(self: MainWindow) -> None:
 
 
 def check_for_updates_manually(self: MainWindow) -> None:
-    if sys.platform != "win32":
+    if sys.platform != "win32" or not self.self_updates_enabled:
         return
     if self.build_commit.lower() == "dev":
         QMessageBox.information(
@@ -53,40 +53,38 @@ def check_for_updates_manually(self: MainWindow) -> None:
 
 
 def _start_update_check(self: MainWindow, *, manual: bool) -> None:
+    if not self.self_updates_enabled:
+        return
     if self.update_check_thread is not None:
         if manual:
             QMessageBox.information(self, "更新を確認", "更新を確認しています。")
         return
     self._update_check_manual = manual
-    thread = QThread(self)
-    worker = UpdateCheckWorker()
-    worker.moveToThread(thread)
-    thread.started.connect(worker.run)
-    worker.finished.connect(self._update_check_finished)
-    worker.failed.connect(self._update_check_failed)
-    worker.finished.connect(thread.quit, Qt.ConnectionType.DirectConnection)
-    worker.failed.connect(thread.quit, Qt.ConnectionType.DirectConnection)
-    thread.finished.connect(self._clear_update_check_worker)
-    thread.finished.connect(worker.deleteLater)
+    thread = UpdateCheckWorker()
+    thread.setParent(self)
+    queued = Qt.ConnectionType.QueuedConnection
+    thread.succeeded.connect(self._update_check_finished, queued)
+    thread.failed.connect(self._update_check_failed, queued)
+    thread.finished.connect(self._clear_update_check_worker, queued)
     thread.finished.connect(thread.deleteLater)
     self.update_check_thread = thread
-    self.update_check_worker = worker
     self.check_updates_action.setEnabled(False)
     thread.start()
 
 
 def _clear_update_check_worker(self: MainWindow) -> None:
     self.update_check_thread = None
-    self.update_check_worker = None
     self.check_updates_action.setEnabled(True)
 
 
 def _update_check_finished(self: MainWindow, latest_commit: str) -> None:
+    if not self.self_updates_enabled:
+        return
     manual = self._update_check_manual
     if not update_available(self.build_commit, latest_commit):
         if manual:
             QMessageBox.information(
-                self, "更新を確認", "PotteryVolume は最新です。"
+                self, "更新を確認", "DOSSOK は最新です。"
             )
         return
     skipped = cast(str, self._settings.value("skipped_update_commit", "", type=str))
@@ -96,7 +94,7 @@ def _update_check_finished(self: MainWindow, latest_commit: str) -> None:
 
 
 def _update_check_failed(self: MainWindow, _summary: str) -> None:
-    if self._update_check_manual:
+    if self.self_updates_enabled and self._update_check_manual:
         QMessageBox.warning(
             self,
             "更新を確認できません",
@@ -105,11 +103,13 @@ def _update_check_failed(self: MainWindow, _summary: str) -> None:
 
 
 def _show_update_available(self: MainWindow, latest_commit: str) -> None:
+    if not self.self_updates_enabled:
+        return
     message = QMessageBox(self)
     message.setIcon(QMessageBox.Icon.Information)
     message.setWindowTitle("更新があります")
     message.setText(
-        "新しいバージョンのPotteryVolumeを利用できます。\n"
+        "新しいバージョンの DOSSOK を利用できます。\n"
         f"現在: {self.build_version} ({self.build_commit[:12]})\n"
         f"最新版のコミット: {latest_commit[:12]}"
     )
@@ -129,7 +129,7 @@ def _show_update_available(self: MainWindow, latest_commit: str) -> None:
 
 
 def _download_update_setup(self: MainWindow, commit: str) -> None:
-    if sys.platform != "win32":
+    if sys.platform != "win32" or not self.self_updates_enabled:
         return
     if self.update_download_thread is not None:
         return
@@ -144,29 +144,24 @@ def _download_update_setup(self: MainWindow, commit: str) -> None:
         100,
         self,
     )
-    dialog.setWindowTitle("PotteryVolumeの更新")
+    dialog.setWindowTitle("DOSSOK の更新")
     dialog.setWindowModality(Qt.WindowModality.WindowModal)
     dialog.setMinimumDuration(0)
     dialog.setAutoClose(False)
     dialog.setAutoReset(False)
     self.update_progress_dialog = dialog
 
-    thread = QThread(self)
-    worker = SetupDownloadWorker(commit, destination)
-    worker.moveToThread(thread)
-    dialog.canceled.connect(worker.cancel, Qt.ConnectionType.DirectConnection)
-    thread.started.connect(worker.run)
-    for signal in (worker.finished, worker.failed, worker.cancelled):
-        signal.connect(thread.quit, Qt.ConnectionType.DirectConnection)
-    worker.progress.connect(self._update_download_progress)
-    worker.finished.connect(self._update_download_ready)
-    worker.failed.connect(self._update_download_failed)
-    worker.cancelled.connect(self._update_download_cancelled)
-    thread.finished.connect(self._finish_update_download_thread)
-    thread.finished.connect(worker.deleteLater)
+    thread = SetupDownloadWorker(commit, destination)
+    thread.setParent(self)
+    dialog.canceled.connect(thread.cancel)
+    queued = Qt.ConnectionType.QueuedConnection
+    thread.progress.connect(self._update_download_progress, queued)
+    thread.succeeded.connect(self._update_download_ready, queued)
+    thread.failed.connect(self._update_download_failed, queued)
+    thread.cancelled.connect(self._update_download_cancelled, queued)
+    thread.finished.connect(self._finish_update_download_thread, queued)
     thread.finished.connect(thread.deleteLater)
     self.update_download_thread = thread
-    self.update_download_worker = worker
     dialog.show()
     thread.start()
 
@@ -195,14 +190,12 @@ def _finish_update_download_dialog(self: MainWindow) -> None:
 
 def _clear_update_download_worker(self: MainWindow) -> None:
     self.update_download_thread = None
-    self.update_download_worker = None
 
 
 def _update_download_ready(self: MainWindow, installer_path: Path) -> None:
+    # The result and QThread.finished are queued in order. Let only the latter
+    # finalize the download, even if run() already returned before delivery.
     self._pending_setup_installer_path = installer_path
-    thread = self.update_download_thread
-    if thread is None or not thread.isRunning():
-        self._finish_update_download_thread()
 
 
 def _finish_update_download_thread(self: MainWindow) -> None:
@@ -214,7 +207,7 @@ def _finish_update_download_thread(self: MainWindow) -> None:
 
 
 def _update_download_finished(self: MainWindow, installer_path: Path) -> None:
-    if sys.platform != "win32":
+    if sys.platform != "win32" or not self.self_updates_enabled:
         self._finish_update_download_dialog()
         self._remove_pending_installer()
         return
@@ -270,6 +263,8 @@ def _update_download_finished(self: MainWindow, installer_path: Path) -> None:
 def _update_download_failed(self: MainWindow, summary: str) -> None:
     self._finish_update_download_dialog()
     self._remove_pending_installer()
+    if not self.self_updates_enabled:
+        return
     QMessageBox.warning(
         self,
         "更新をダウンロードできません",

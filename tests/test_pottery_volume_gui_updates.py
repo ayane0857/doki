@@ -16,6 +16,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import doki.gui.window.main as window_module
 import doki.gui.workers as workers_module
+from doki import windows_package
 from doki.gui.window import updates as updates_module
 from doki.gui.window.main import MainWindow
 from doki.gui.workers import SetupDownloadWorker, UpdateCheckWorker
@@ -99,6 +100,50 @@ def test_update_menu_defaults_to_automatic_checks_and_has_manual_action(
     assert window.automatic_updates_action.isChecked()
     assert window.check_updates_action.text() == "更新を確認…"
     assert window.automatic_updates_action.text() == "起動時に更新を確認する"
+
+
+def test_msix_hides_settings_and_blocks_all_update_entry_points(monkeypatch, qt_widget, tmp_path):
+    monkeypatch.setattr(updates_module.sys, "platform", "win32")
+    monkeypatch.setattr(windows_package, "has_package_identity", lambda: True)
+    settings = MemorySettings({"check_updates_on_startup": True})
+    monkeypatch.setattr(window_module, "QSettings", lambda: settings)
+    window = MainWindow(None, build_version="0.1.13", build_commit="a" * 40)
+    qt_widget(window)
+    assert not hasattr(window, "check_updates_action")
+    assert not hasattr(window, "automatic_updates_action")
+    assert window.theme_actions
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("MSIX must not use the GitHub updater")
+
+    monkeypatch.setattr(updates_module, "QMessageBox", unexpected)
+    monkeypatch.setattr(updates_module, "UpdateCheckWorker", unexpected)
+    monkeypatch.setattr(updates_module, "SetupDownloadWorker", unexpected)
+    monkeypatch.setattr(updates_module.subprocess, "Popen", unexpected)
+    commit = "b" * 40
+    window.check_updates_on_startup()
+    window.check_for_updates_manually()
+    window._start_update_check(manual=True)
+    window._update_check_finished(commit)
+    window._show_update_available(commit)
+    window._download_update_setup(commit)
+    window._update_download_finished(tmp_path / "Setup.exe")
+    assert settings.values == {"check_updates_on_startup": True}
+
+
+def test_regular_windows_build_still_checks_on_startup_and_manually(monkeypatch, qt_widget):
+    monkeypatch.setattr(updates_module.sys, "platform", "win32")
+    monkeypatch.setattr(windows_package, "has_package_identity", lambda: False)
+    monkeypatch.setattr(window_module, "QSettings", MemorySettings)
+    window = MainWindow(None, build_version="0.1.13", build_commit="a" * 40)
+    qt_widget(window)
+    started = []
+    monkeypatch.setattr(window, "_start_update_check", lambda *, manual: started.append(manual))
+    window.check_updates_on_startup()
+    window.automatic_updates_action.setChecked(False)
+    window.check_updates_on_startup()
+    window.check_updates_action.trigger()
+    assert started == [False, True]
 
 
 def test_skipped_release_is_not_shown_automatically(monkeypatch, qt_widget):
@@ -206,8 +251,8 @@ def test_hash_failure_never_emits_verified_setup_or_launches_it(
     monkeypatch.setattr(workers_module, "download_setup", fail_checksum)
     monkeypatch.setattr(updates_module.subprocess, "Popen", lambda *args, **kwargs: launched.append(args))
     monkeypatch.setattr(updates_module.QMessageBox, "warning", lambda *args: warnings.append(args))
-    worker.finished.connect(completed.append)
-    worker.finished.connect(window._update_download_finished)
+    worker.succeeded.connect(completed.append)
+    worker.succeeded.connect(window._update_download_finished)
     worker.failed.connect(window._update_download_failed)
 
     worker.run()
@@ -387,3 +432,34 @@ def test_verified_setup_waits_until_download_thread_finishes(
     assert completed == [installer_path]
     assert window._pending_setup_installer_path is None
     assert window.update_download_thread is None
+
+
+def test_instant_download_is_finalized_once_on_gui_thread(monkeypatch, qt_widget, tmp_path):
+    from threading import current_thread, main_thread
+
+    monkeypatch.setattr(updates_module.sys, "platform", "win32")
+    monkeypatch.setattr(updates_module.tempfile, "mkdtemp", lambda **_: str(tmp_path))
+    window = MainWindow(None)
+    qt_widget(window)
+    results = []
+
+    def download(_commit, destination, *, progress):
+        assert current_thread() is not main_thread()
+        progress(1, 1)
+        return destination
+
+    def complete(path):
+        results.append((path, current_thread(), window.update_download_thread))
+        window._finish_update_download_dialog()
+
+    monkeypatch.setattr(workers_module, "download_setup", download)
+    monkeypatch.setattr(window, "_update_download_finished", complete)
+    window._download_update_setup("b" * 40)
+    thread = window.update_download_thread
+    assert thread is not None
+    # Both result and finished are pending when the GUI starts dispatching.
+    assert thread.wait(5000)
+    assert results == []
+    QCoreApplication.processEvents()
+    assert results == [(tmp_path / "PotteryVolume-Setup.exe", main_thread(), None)]
+    assert window.update_progress_dialog is None

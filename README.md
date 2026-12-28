@@ -1,8 +1,10 @@
-# 土器断面図の体積推定
+# DOSSOK — 土器断面図の体積推定
 
-白背景・黒線の土器実測図から回転軸と右側断面を自動検出し、回転体として容量と器壁体積を推定する Python CLI です。画像全体のスケールや器壁の塗りつぶしは不要です。低解像度の線画でも動かせるようにしていますが、自動検出結果は --debug-dir の重ね合わせ画像で確認してください。
+白背景・黒線の土器実測図から回転軸と右側断面を自動検出し、回転体として容量と器壁体積を推定するデスクトップアプリです。コマンドラインからも利用できます。画像全体のスケールや器壁の塗りつぶしは不要です。低解像度の線画でも動かせるようにしていますが、自動検出結果は --debug-dir の重ね合わせ画像で確認してください。
 
 ## かんたんに使う
+
+Windows ではスタートメニューの **DOSSOK** を開きます。旧版が起動直後に終了する場合は、修正版の `PotteryVolume-Setup.exe` を手動で実行して上書き更新できます。展開版では `PotteryVolume_gui` フォルダーの `DOSSOK.exe` を起動します。設定は旧版から引き継ぎます。
 
 Windows では `python src/pottery_volume_gui.pyw`（または `python src/pottery_volume.py`）を実行すると設定画面が開きます。画像を選び、スケール方法や必要な補正値を設定して「計算する」を押してください。
 
@@ -69,11 +71,13 @@ python -m pip install -r requirements-dev.txt
 
 Windows では `build\build_exe.bat` でCLI版・GUI版と配布用ペイロードを作成し、`build\build.ps1` で `build\dist\PotteryVolume-Setup.exe` をビルドします。セットアップとビルド手順は [README_BUILD.md](./README_BUILD.md) を参照してください。
 
-セットアップはユーザー単位でGUI本体を直接ダウンロードしてインストールします。GUIは起動時にバックグラウンドで更新を確認し、新版があるときは更新するか選べます。更新設定とスキップした版は「表示」メニューから管理できます。
+通常版のセットアップはユーザー単位でGUI本体を直接ダウンロードしてインストールします。GUIは起動時にバックグラウンドで更新を確認し、新版があるときは更新するか選べます。「表示」メニューから手動確認や起動時の更新設定ができます。
+
+[Microsoft Store 版](./README_BUILD.md#microsoft-store-版のビルドと公開)は同じ GUI 一式を MSIX に同梱し、更新は Store が管理します。提出用の未署名 MSIX は GitHub Releases には掲載しません。
 
 ~~~text
 build/dist\PotteryVolume\PotteryVolume.exe
-build/dist\PotteryVolume_gui\PotteryVolume_gui.exe
+build/dist\PotteryVolume_gui\DOSSOK.exe
 ~~~
 
 各配布フォルダーには版ごとの使い方を記した `README.txt` が入ります。ビルド担当者向けの手順は [README_BUILD.md](./README_BUILD.md) を参照してください。
@@ -92,7 +96,7 @@ bash build/build_exe.sh
 
 ~~~text
 build/dist/PotteryVolume/PotteryVolume
-build/dist/PotteryVolume_gui/PotteryVolume_gui
+build/dist/PotteryVolume_gui/DOSSOK
 ~~~
 
 GitHub Actions は Pull Request、`master` への push、`v*` タグの push でテストと静的解析を行い、Windows用Setupを `PotteryVolume-Setup` Artifactとして保存します。`master` への push では更新用の rolling Release `latest` を更新し、`v*` タグの push ではタグ名のGitHub Releaseを作成します。GUI からの更新時には、承認したコミットと Setup のチェックサムを Sigstore の署名で確認します。詳細は [公開ファイルと更新フロー](./README_BUILD.md#公開ファイルと更新フロー) を参照してください。
@@ -218,7 +222,7 @@ ruff check .
 pyright
 ~~~
 
-`build/` 内の `.spec` はプロジェクトのルートから実行します。`build/PotteryVolume.spec` はコンソール形式のCLI版 `build/dist/PotteryVolume/PotteryVolume.exe`、`build/PotteryVolume_gui.spec` はウィンドウ形式のGUI版 `build/dist/PotteryVolume_gui/PotteryVolume_gui.exe` を作ります。GUI版はRapidOCRとPySide6のデータ・バイナリ・hidden importを収集します。両方に `THIRD_PARTY_LICENSES.txt` を同梱します。
+`build/` 内の `.spec` はプロジェクトのルートから実行します。`build/PotteryVolume.spec` はコンソール形式のCLI版 `build/dist/PotteryVolume/PotteryVolume.exe`、`build/PotteryVolume_gui.spec` はウィンドウ形式のGUI版 `build/dist/PotteryVolume_gui/DOSSOK.exe` を作ります。GUI版はRapidOCRとPySide6のデータ・バイナリ・hidden importを収集します。両方に `THIRD_PARTY_LICENSES.txt` を同梱します。
 
 ~~~powershell
 python -m PyInstaller --noconfirm --workpath build/work --distpath build/dist build/PotteryVolume.spec

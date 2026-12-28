@@ -1,4 +1,4 @@
-name: Test and Build PotteryVolume Setup
+name: Test and Build DOSSOK Setup
 
 on:
   pull_request:
@@ -8,12 +8,17 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      artifacts_only:
+        description: "Artifact のみ作成し、通常版の GitHub Release を更新しない"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.artifacts_only && '-artifacts' || '' }}
   # タグ(公開ビルド)は途中キャンセルしない
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
@@ -66,6 +71,7 @@ jobs:
 
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m ruff check .
+      - run: python -m ruff check build/scripts/build_msix.py
       - run: python -m pyright
       - run: python -m mypy
 
@@ -89,6 +95,16 @@ jobs:
         shell: cmd
         run: build\build_exe.bat
 
+      - name: Test Windows GUI startup and background tasks
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONFAULTHANDLER: "1"
+          MPLBACKEND: Agg
+        run: >-
+          python -m pytest -q tests/test_pottery_volume_startup.py
+          tests/test_pottery_volume_gui_window.py::test_clicks_while_analysis_and_scale_threads_finish
+          tests/test_pottery_volume_gui_updates.py::test_instant_download_is_finalized_once_on_gui_thread
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -100,7 +116,7 @@ jobs:
         run: ./build/build.ps1
 
       - name: Include matching ZIP for builds without a release
-        if: github.event_name == 'pull_request' || (github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/v'))
+        if: inputs.artifacts_only || github.event_name == 'pull_request' || (github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/tags/v'))
         shell: pwsh
         run: Copy-Item build/PotteryVolume-GUI-Windows.zip build/dist/
 
@@ -117,7 +133,7 @@ jobs:
 
       - name: Prepare online payload
         id: prepare-payload
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+        if: "!inputs.artifacts_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))"
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -149,9 +165,74 @@ jobs:
           compression-level: 0
           retention-days: 3
 
+  msix:
+    needs: build
+    if: >-
+      github.event_name != 'pull_request' &&
+      vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' &&
+      vars.MSIX_PUBLISHER_DISPLAY_NAME != ''
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      # Reuse the exact onedir tree produced by build, including hidden files.
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.setup-sha256 != '' && 'windows-release-files' || 'PotteryVolume-Setup' }}
+          path: build/msix-input
+
+      - name: Restore PyInstaller GUI and install image tooling
+        shell: pwsh
+        run: |
+          python -m zipfile -e build/msix-input/PotteryVolume-GUI-Windows.zip build/dist
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install --only-binary=:all: --constraint requirements.txt pillow
+
+      - name: Test restored GUI in batch mode
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'DOSSOK 動作確認'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          Copy-Item tests/fixtures/pottery_image.png "$out/土器 図.png"
+          $arguments = '--batch "{0}\土器 図.png" --json-out "{0}\結果.json" --debug-dir "{0}\画像"' -f $out
+          $proc = Start-Process -FilePath build/dist/PotteryVolume_gui/DOSSOK.exe `
+              -ArgumentList $arguments -WindowStyle Hidden -PassThru
+          if (!$proc.WaitForExit(120000) -or $proc.ExitCode -ne 0 -or
+              !(Test-Path "$out/結果.json") -or !(Test-Path "$out/画像/profiles.png")) {
+            throw "Frozen GUI batch test failed"
+          }
+
+      - name: Build and verify unsigned Store MSIX
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
+        run: ./build/build_msix.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DOSSOK-Store-MSIX-unsigned
+          path: |
+            build/dist/msix/*.msix
+            build/dist/msix/*.msix.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
   sign:
     needs: build
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    if: "!inputs.artifacts_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -184,7 +265,7 @@ jobs:
 
   publish:
     needs: [build, sign]
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))
+    if: "!inputs.artifacts_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -220,12 +301,12 @@ jobs:
           )
           if [[ "$GITHUB_REF" == refs/heads/master ]]; then
             tag=latest
-            title="PotteryVolume latest"
+            title="DOSSOK latest"
             notes="Rolling Windows build from master. Assets are updated by GitHub Actions."
           else
             tag="$GITHUB_REF_NAME"
-            title="PotteryVolume Windows Setup"
-            notes="Japanese per-user installer and update payload for PotteryVolume."
+            title="DOSSOK Windows Setup"
+            notes="Japanese per-user installer and update payload for DOSSOK."
           fi
           if gh release view "$tag" >/dev/null 2>&1; then
             if [[ "$tag" == latest ]]; then

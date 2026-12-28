@@ -20,6 +20,102 @@ from doki.gui.window.main import HistoryTable, MainWindow
 from doki.gui.workers import AnalysisFinished, WorkerFailed
 
 
+def test_clicks_while_analysis_and_scale_threads_finish(qt_widget, monkeypatch, tmp_path):
+    from PySide6.QtCore import QEventLoop, QTimer
+    from PySide6.QtWidgets import QMessageBox
+
+    from doki.gui import workers
+
+    image = Path(__file__).parent / "fixtures/pottery_image.png"
+    scale = tmp_path / "目盛り 1.png"
+    scale.write_bytes(image.read_bytes())
+    monkeypatch.setattr(workers, "analyze_scale_candidates", lambda _image: ([], []))
+    monkeypatch.setattr(
+        workers, "classify_pottery_and_scale_with_candidates", lambda *_: (image, scale, [], [])
+    )
+    messages = []
+    for name in ("critical", "warning", "information"):
+        monkeypatch.setattr(QMessageBox, name, lambda *args: messages.append(args[-1]))
+    window = MainWindow(image)
+    qt_widget(window)
+    window.preview_checkbox.setChecked(False)
+    window.show()
+
+    def wait_for_cleanup(attribute):
+        loop = QEventLoop()
+        clicks = QTimer(loop)
+        timeout = QTimer(loop)
+        timeout.setSingleShot(True)
+
+        def exercise():
+            QTest.mouseClick(window.image_edit, Qt.MouseButton.LeftButton)
+            if getattr(window, attribute) is None:
+                loop.quit()
+
+        clicks.timeout.connect(exercise)
+        timeout.timeout.connect(loop.quit)
+        clicks.start(10)
+        timeout.start(30000)
+        loop.exec()
+        clicks.stop()
+        timeout.stop()
+        assert getattr(window, attribute) is None
+        assert not messages
+
+    window._start_pair_worker((image, scale))
+    wait_for_cleanup("pair_thread")
+    assert window.scale_image_edit.text() == str(scale)
+    for _ in range(3):
+        window.auto_scale()
+        wait_for_cleanup("scale_thread")
+        assert window.auto_scale_button.isEnabled()
+    for expected in (1, 2):
+        QTest.mouseClick(window.calculate_button, Qt.MouseButton.LeftButton)
+        wait_for_cleanup("worker_thread")
+        assert window.calculate_button.isEnabled()
+        assert len(window.history) == expected
+
+
+def test_packaged_gui_exports_user_files_and_accepts_drops(tmp_path, qt_widget, monkeypatch):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QMimeData, QUrl
+    from PySide6.QtWidgets import QFileDialog
+
+    from doki import windows_package
+    from doki.gui.workers import AnalysisWorker
+
+    monkeypatch.setattr(windows_package, "has_package_identity", lambda: True)
+    install = tmp_path / "install"
+    install.mkdir()
+    monkeypatch.chdir(install)
+    image = tmp_path / "日本語 資料" / "土器 1.png"
+    image.parent.mkdir()
+    image.write_bytes((Path(__file__).parent / "fixtures/pottery_image.png").read_bytes())
+    window = MainWindow(None)
+    qt_widget(window)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_: (str(image), ""))
+    window.browse_image()
+    assert Path(window.debug_edit.text()) == image.parent / "debug_out"
+    window.image_edit.clear()
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(image))])
+    window.dropEvent(SimpleNamespace(mimeData=lambda: mime))
+    assert Path(window.image_edit.text()) == image
+    destination = image.parent / "計算 結果.json"
+    window.json_edit.setText(str(destination))
+    worker = AnalysisWorker(window._analysis_params(), window.analysis_generation)
+    worker.succeeded.connect(window._analysis_finished)
+    worker.run()
+    assert destination.is_file()
+    assert (image.parent / "debug_out/profiles.png").is_file()
+    copied = []
+    monkeypatch.setattr(QApplication, "clipboard", lambda: SimpleNamespace(setText=copied.append))
+    window._copy_text_summary()
+    assert copied == [window.details_label.text()]
+    assert not list(install.iterdir())
+
+
 @pytest.mark.parametrize("action", ["preview", "measure_scale"])
 def test_empty_image_shows_local_read_error(tmp_path, qt_widget, monkeypatch, action):
     from PySide6.QtWidgets import QMessageBox
@@ -186,7 +282,7 @@ def test_debug_images_published_only_for_current_analysis(tmp_path, qt_widget, c
     previous.write_bytes(b"previous")
     worker = AnalysisWorker(window._analysis_params(), window.analysis_generation)
     finished = []
-    worker.finished.connect(finished.append)
+    worker.succeeded.connect(finished.append)
     worker.run()
     assert previous.read_bytes() == b"previous"
     if change_input:

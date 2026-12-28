@@ -6,7 +6,7 @@ import argparse
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QThread
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QMessageBox,
 )
@@ -119,26 +119,19 @@ def calculate(self: MainWindow) -> None:
     self.calculate_button.setEnabled(False)
     self.profile_button.setEnabled(False)
     self.status.setText("計算中…")
-    self.worker_thread = QThread(self)
-    self.worker = AnalysisWorker(params, generation)
-    self.worker.moveToThread(self.worker_thread)
-    self.worker_thread.started.connect(self.worker.run)
-    self.worker.finished.connect(self._analysis_finished)
-    self.worker.failed.connect(self._analysis_failed)
-    self.worker.finished.connect(self.worker_thread.quit)
-    self.worker.failed.connect(self.worker_thread.quit)
-    self.worker_thread.finished.connect(
-        lambda: self.calculate_button.setEnabled(True)
-    )
-    self.worker_thread.finished.connect(self._clear_analysis_worker)
-    self.worker_thread.finished.connect(self.worker.deleteLater)
-    self.worker_thread.finished.connect(self.worker_thread.deleteLater)
-    self.worker_thread.start()
+    thread = AnalysisWorker(params, generation)
+    thread.setParent(self)
+    thread.succeeded.connect(self._analysis_finished, Qt.ConnectionType.QueuedConnection)
+    thread.failed.connect(self._analysis_failed, Qt.ConnectionType.QueuedConnection)
+    thread.finished.connect(self._clear_analysis_worker, Qt.ConnectionType.QueuedConnection)
+    thread.finished.connect(thread.deleteLater)
+    self.worker_thread = thread
+    thread.start()
 
 
 def _clear_analysis_worker(self: MainWindow) -> None:
     self.worker_thread = None
-    self.worker = None
+    self.calculate_button.setEnabled(True)
 
 
 def _analysis_failed(self: MainWindow, payload: WorkerFailed) -> None:

@@ -87,7 +87,7 @@ def build_parser(
 ) -> argparse.ArgumentParser:
     """Build the command-line argument parser."""
     parser = parser_class(
-        description="土器実測図から回転軸対称を仮定して容量と器壁体積を推定します。"
+        description="DOSSOK は土器実測図から回転軸対称を仮定して容量と器壁体積を推定します。"
     )
     parser.add_argument("input", type=Path, help="入力画像 (PNG/JPEGなど)")
     parser.add_argument("--scale-mm-per-px", type=float, help="直接指定する mm/px")
@@ -147,7 +147,7 @@ def _print_result(
     """Print a compact human-readable summary."""
     unit = result["units"]["length"]
     volume_unit = result["units"]["volume"]
-    print("=== 土器体積推定 ===")
+    print("=== DOSSOK 土器体積推定 ===")
     print(f"器高: {result['vessel_height']:.2f} {unit}")
     print(f"口径: {result['mouth_diameter']:.2f} {unit}")
     print(f"最大径: {result['maximum_diameter']:.2f} {unit}")

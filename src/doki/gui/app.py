@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 import ctypes
+import faulthandler
 import json
 import logging
 import os
 import sys
 import tempfile
-from collections.abc import Callable
 from importlib import import_module
 from pathlib import Path
-from threading import Thread
+from threading import Thread, current_thread, main_thread
 from types import TracebackType
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from doki import windows_package
 from doki.analysis.geometry import pixel_distance
 
 if TYPE_CHECKING:
@@ -45,7 +46,11 @@ _APPLICATION_MUTEX_NAME = r"Local\PotteryVolumeAppMutex"
 def _retain_application_mutex() -> None:
     """Keep the named mutex that Inno Setup checks during install/uninstall."""
     global _APPLICATION_MUTEX_HANDLE
-    if os.name != "nt" or _APPLICATION_MUTEX_HANDLE is not None:
+    if (
+        os.name != "nt"
+        or _APPLICATION_MUTEX_HANDLE is not None
+        or windows_package.has_package_identity()
+    ):
         return
     try:
         loader_name = "WinDLL"
@@ -84,7 +89,11 @@ def _release_application_mutex() -> None:
         )
 
 
-def _configure_logging() -> Path | None:
+def _application_name() -> str:
+    return "PotteryVolumeMSIX" if windows_package.has_package_identity() else "PotteryVolume"
+
+
+def _configure_logging(*, capture_faults: bool = False) -> Path | None:
     """Write GUI logs to a user-writable state directory, with a temp fallback."""
     root_logger = logging.getLogger()
     for handler in root_logger.handlers:
@@ -96,16 +105,16 @@ def _configure_logging() -> Path | None:
     local_app_data = os.environ.get("LOCALAPPDATA")
     state_home = os.environ.get("XDG_STATE_HOME")
     if local_app_data:
-        primary_directory = Path(local_app_data) / "PotteryVolume" / "logs"
+        primary_directory = Path(local_app_data) / _application_name() / "logs"
     else:
         state_directory = (
             Path(state_home) if state_home else Path.home() / ".local" / "state"
         )
-        primary_directory = state_directory / "PotteryVolume" / "logs"
+        primary_directory = state_directory / _application_name() / "logs"
 
     directories = (
         primary_directory,
-        Path(tempfile.gettempdir()) / "PotteryVolume" / "logs",
+        Path(tempfile.gettempdir()) / _application_name() / "logs",
     )
     for directory in directories:
         try:
@@ -121,6 +130,11 @@ def _configure_logging() -> Path | None:
         handler._pottery_volume_log = True  # pyright: ignore[reportAttributeAccessIssue]
         root_logger.addHandler(handler)
         root_logger.setLevel(logging.INFO)
+        if capture_faults and handler.stream is not None and not faulthandler.is_enabled():
+            try:
+                faulthandler.enable(file=handler.stream)
+            except (OSError, RuntimeError):
+                logging.getLogger(__name__).warning("Cannot enable crash logging")
         return directory / "pottery_volume.log"
 
     logging.basicConfig(level=logging.ERROR)
@@ -141,20 +155,23 @@ def _logging_excepthook(
         error_code,
         exc_info=(exception_type, exception, traceback),
     )
-    print(f"PotteryVolume error code: {error_code}", file=sys.stderr)
+    if sys.stderr is not None:
+        print(f"DOSSOK error code: {error_code}", file=sys.stderr)
 
 
 def _install_gui_exception_hook(
     message_box: Any,
     log_path: Path | None,
-    exit_application: Callable[[int], None] | None = None,
 ) -> None:
+    showing_error = False
+
     def handle_exception(
         exception_type: type[BaseException],
         exception: BaseException,
         traceback: TracebackType | None,
     ) -> None:
-        if issubclass(exception_type, KeyboardInterrupt):
+        nonlocal showing_error
+        if not issubclass(exception_type, Exception):
             sys.__excepthook__(exception_type, exception, traceback)
             return
         error_code = f"PV-{uuid4().hex[:8].upper()}"
@@ -163,6 +180,11 @@ def _install_gui_exception_hook(
             error_code,
             exc_info=(exception_type, exception, traceback),
         )
+        # A failed Qt callback must not end the event loop. A modal dialog can
+        # itself dispatch further events, so never open another one recursively.
+        if showing_error or current_thread() is not main_thread():
+            return
+        showing_error = True
         summary = str(exception).strip() or exception_type.__name__
         log_note = f"\n\nログ: {log_path}" if log_path else ""
         try:
@@ -175,8 +197,7 @@ def _install_gui_exception_hook(
         except Exception:
             sys.__excepthook__(exception_type, exception, traceback)
         finally:
-            if exit_application is not None:
-                exit_application(1)
+            showing_error = False
 
     sys.excepthook = handle_exception
 
@@ -200,11 +221,6 @@ def _read_build_info() -> tuple[str, str]:
     return version, commit
 
 
-def _close_bootloader_splash() -> None:
-    if "_PYI_SPLASH_IPC" in os.environ:
-        import_module("pyi_splash").close()
-
-
 def _preload_analysis_modules() -> None:
     for name in ("scipy.signal", "shapely.geometry", "shapely.validation", "skimage.measure"):
         try:
@@ -220,8 +236,10 @@ def _start_analysis_preload() -> None:
 def launch_gui(initial_image: str | Path | None = None) -> int:
     """Import Qt and open the desktop interface on demand."""
     _retain_application_mutex()
-    log_path = _configure_logging()
+    log_path = _configure_logging(capture_faults=True)
     sys.excepthook = _logging_excepthook
+    build_version, build_commit = _read_build_info()
+    logging.getLogger(__name__).info("Starting DOSSOK %s (%s)", build_version, build_commit[:12])
 
     from PySide6.QtCore import QSettings, Qt, QTimer
     from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
@@ -229,8 +247,12 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
 
     instance = QApplication.instance()
     app = instance if isinstance(instance, QApplication) else QApplication(sys.argv)
+    # Retain the settings keys used by previous releases.
+    app.setApplicationName(_application_name())
+    app.setOrganizationName("PotteryVolume")
+    app.setApplicationDisplayName("DOSSOK")
     app.setWindowIcon(QIcon(str(Path(__file__).with_name("doki.ico"))))
-    _install_gui_exception_hook(QMessageBox, log_path, app.exit)
+    _install_gui_exception_hook(QMessageBox, log_path)
     splash_pixmap = QPixmap(520, 260)
     splash_pixmap.fill(QColor("#1f2937"))
     painter = QPainter(splash_pixmap)
@@ -239,7 +261,7 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
     title_font.setPointSize(22)
     title_font.setBold(True)
     painter.setFont(title_font)
-    painter.drawText(32, 92, "PotteryVolume")
+    painter.drawText(32, 92, "DOSSOK")
     subtitle_font = QFont()
     subtitle_font.setPointSize(11)
     painter.setFont(subtitle_font)
@@ -249,18 +271,14 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
     painter.end()
     splash = QSplashScreen(splash_pixmap)
     splash.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint)
+    splash.setAttribute(Qt.WidgetAttribute.WA_QuitOnClose, False)
     splash.show()
-    app.processEvents()
-    _close_bootloader_splash()
     splash.showMessage(
         "表示設定を読み込んでいます…",
         Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter,
         QColor("#d1d5db"),
     )
     app.processEvents()
-
-    app.setApplicationName("PotteryVolume")
-    app.setOrganizationName("PotteryVolume")
 
     from doki.gui.style import DARK_COLORS, LIGHT_COLORS, stylesheet_for_theme
 
@@ -306,7 +324,6 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
 
     from doki.gui.window.main import MainWindow
 
-    build_version, build_commit = _read_build_info()
     window = MainWindow(
         initial_image,
         build_version=build_version,
@@ -314,9 +331,13 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
     )
     window.show()
     splash.finish(window)
-    QTimer.singleShot(0, window.check_updates_on_startup)
+    logging.getLogger(__name__).info("DOSSOK %s main window ready", build_version)
+    if window.self_updates_enabled:
+        QTimer.singleShot(0, window.check_updates_on_startup)
     QTimer.singleShot(300, _start_analysis_preload)
-    return app.exec()
+    result = app.exec()
+    logging.getLogger(__name__).info("DOSSOK event loop exited (%d)", result)
+    return result
 
 
 __all__ = [

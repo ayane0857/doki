@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QSettings, QThread
+from PySide6.QtCore import QSettings
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
 )
 
+from doki import windows_package
 from doki.cli import AnalysisOutput
 from doki.gui.helpers import (
     Info,
@@ -93,22 +94,18 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.build_version = build_version
         self.build_commit = build_commit
+        self.self_updates_enabled = windows_package.self_updates_allowed()
         title_version = f"v{build_version}" if build_version != "dev" else "開発版"
-        self.setWindowTitle(f"土器体積・容量推定 ({title_version})")
+        self.setWindowTitle(f"DOSSOK — 土器体積・容量推定 ({title_version})")
         self.resize(1100, 700)
         self.setAcceptDrops(True)
         self.last_info: Info | None = None
         self.history: list[dict[str, str]] = []
-        self.worker_thread: QThread | None = None
-        self.worker: AnalysisWorker | None = None
-        self.scale_thread: QThread | None = None
-        self.scale_worker: ScaleWorker | None = None
-        self.pair_thread: QThread | None = None
-        self.pair_worker: PairWorker | None = None
-        self.update_check_thread: QThread | None = None
-        self.update_check_worker: UpdateCheckWorker | None = None
-        self.update_download_thread: QThread | None = None
-        self.update_download_worker: SetupDownloadWorker | None = None
+        self.worker_thread: AnalysisWorker | None = None
+        self.scale_thread: ScaleWorker | None = None
+        self.pair_thread: PairWorker | None = None
+        self.update_check_thread: UpdateCheckWorker | None = None
+        self.update_download_thread: SetupDownloadWorker | None = None
         self.update_progress_dialog: QProgressDialog | None = None
         self._pending_setup_installer_path: Path | None = None
         self._update_check_manual = False
@@ -210,12 +207,10 @@ class MainWindow(QMainWindow):
             self.update_download_thread,
         )
         if any(thread is not None and thread.isRunning() for thread in workers):
-            QMessageBox.information(
-                self,
-                "処理中です",
-                "処理が終わってからウィンドウを閉じてください。"
-                "更新プログラムのダウンロードはキャンセルできます。",
-            )
+            message = "処理が終わってからウィンドウを閉じてください。"
+            if self.update_download_thread is not None:
+                message += "更新プログラムのダウンロードはキャンセルできます。"
+            QMessageBox.information(self, "処理中です", message)
             event.ignore()
             return
         event.accept()

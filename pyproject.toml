@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pottery-volume"
-version = "0.1.13"
-description = "土器実測図から回転体の容量と器壁体積を推定するツール"
+version = "0.1.14"
+description = "DOSSOK は土器実測図から回転体の容量と器壁体積を推定するツールです。"
 requires-python = ">=3.12,<3.15"
 dependencies = [
     "numpy>=2.2,<3",
@@ -43,7 +43,7 @@ namespaces = false
 "doki.gui" = ["doki.ico"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "build/scripts"]
 
 [tool.ruff]
 line-length = 100
@@ -70,6 +70,7 @@ files = [
     "src/doki/gui/helpers.py",
     "src/doki/gui/workers.py",
     "src/doki/updater.py",
+    "src/doki/windows_package.py",
 ]
 follow_imports = "silent"
 ignore_missing_imports = true

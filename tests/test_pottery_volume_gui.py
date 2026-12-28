@@ -36,9 +36,8 @@ def test_unhandled_exception_is_logged_and_shown(tmp_path: Path, monkeypatch) ->
         ) -> None:
             cls.messages.append((title, message))
 
-    exit_codes: list[int] = []
     try:
-        _install_gui_exception_hook(MessageBoxStub, log_path, exit_codes.append)
+        _install_gui_exception_hook(MessageBoxStub, log_path)
         try:
             raise RuntimeError("unexpected failure")
         except RuntimeError as exception:
@@ -54,7 +53,6 @@ def test_unhandled_exception_is_logged_and_shown(tmp_path: Path, monkeypatch) ->
         )
         assert "unexpected failure" in message
         assert f"ログ: {log_path}" in message
-        assert exit_codes == [1]
         file_handler.flush()
         contents = log_path.read_text(encoding="utf-8")
         assert f"Unhandled GUI exception [{match.group(1)}]" in contents

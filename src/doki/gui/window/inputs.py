@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QThread
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -98,25 +98,21 @@ def dropEvent(self: MainWindow, event: Any) -> None:
         self._start_pair_worker((paths[0], paths[1]))
 
 
-def _start_background_worker(self: MainWindow, worker: Any, kind: str) -> None:
-    thread = QThread(self)
-    worker.moveToThread(thread)
-    thread.started.connect(worker.run)
-    worker.finished.connect(getattr(self, f"_{kind}_finished"))
-    worker.failed.connect(getattr(self, f"_{kind}_failed"))
-    worker.finished.connect(thread.quit)
-    worker.failed.connect(thread.quit)
-    thread.finished.connect(worker.deleteLater)
-    thread.finished.connect(thread.deleteLater)
-    thread.finished.connect(lambda: self._clear_background_worker(kind))
-    setattr(self, f"{kind}_thread", thread)
-    setattr(self, f"{kind}_worker", worker)
-    thread.start()
+def _start_background_worker(
+    self: MainWindow, worker: PairWorker | ScaleWorker, kind: str
+) -> None:
+    worker.setParent(self)
+    queued = Qt.ConnectionType.QueuedConnection
+    worker.succeeded.connect(getattr(self, f"_{kind}_finished"), queued)
+    worker.failed.connect(getattr(self, f"_{kind}_failed"), queued)
+    worker.finished.connect(lambda: self._clear_background_worker(kind), queued)
+    worker.finished.connect(worker.deleteLater)
+    setattr(self, f"{kind}_thread", worker)
+    worker.start()
 
 
 def _clear_background_worker(self: MainWindow, kind: str) -> None:
     setattr(self, f"{kind}_thread", None)
-    setattr(self, f"{kind}_worker", None)
 
 
 def _analysis_settings_changed(self: MainWindow) -> None:

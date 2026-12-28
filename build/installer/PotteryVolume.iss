@@ -1,4 +1,4 @@
-; PotteryVolume GUI installer. The GUI payload is downloaded at install time.
+; DOSSOK GUI installer. The GUI payload is downloaded at install time.
 
 #ifndef AppVersion
   #error AppVersion must be supplied by build.ps1
@@ -20,11 +20,11 @@
 
 [Setup]
 AppId={{2D8A1936-4F0A-42D1-9F17-3C67A8F5B2E1}
-AppName=PotteryVolume
+AppName=DOSSOK
 AppVersion={#AppVersion}
-AppVerName=PotteryVolume {#AppVersion}
+AppVerName=DOSSOK {#AppVersion}
 AppComments=ビルドコミット: {#CommitSha}
-AppPublisher=PotteryVolume
+AppPublisher=DOSSOK
 AppPublisherURL=https://github.com/ayane0857/doki
 AppUpdatesURL=https://github.com/ayane0857/doki/releases
 DefaultDirName={localappdata}\Programs\PotteryVolume
@@ -40,8 +40,8 @@ AppMutex=Local\PotteryVolumeAppMutex
 SetupMutex=Local\PotteryVolumeSetupMutex
 SetupLogging=yes
 UsePreviousAppDir=yes
-UninstallDisplayName=PotteryVolume
-UninstallDisplayIcon={app}\PotteryVolume_gui\PotteryVolume_gui.exe
+UninstallDisplayName=DOSSOK
+UninstallDisplayIcon={app}\PotteryVolume_gui\DOSSOK.exe
 SetupIconFile=..\..\src\doki\gui\doki.ico
 OutputDir=..\dist
 OutputBaseFilename=PotteryVolume-Setup
@@ -57,11 +57,11 @@ Name: "japanese"; MessagesFile: "{#JapaneseLanguageFile}"
 Name: "desktopicon"; Description: "デスクトップにアイコンを作成する"; GroupDescription: "追加アイコン:"; Flags: checkedonce
 
 [Icons]
-Name: "{autoprograms}\PotteryVolume"; Filename: "{app}\PotteryVolume_gui\PotteryVolume_gui.exe"; WorkingDir: "{app}\PotteryVolume_gui"
-Name: "{autodesktop}\PotteryVolume"; Filename: "{app}\PotteryVolume_gui\PotteryVolume_gui.exe"; WorkingDir: "{app}\PotteryVolume_gui"; Tasks: desktopicon
+Name: "{autoprograms}\DOSSOK"; Filename: "{app}\PotteryVolume_gui\DOSSOK.exe"; WorkingDir: "{app}\PotteryVolume_gui"
+Name: "{autodesktop}\DOSSOK"; Filename: "{app}\PotteryVolume_gui\DOSSOK.exe"; WorkingDir: "{app}\PotteryVolume_gui"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\PotteryVolume_gui\PotteryVolume_gui.exe"; Description: "インストール後にPotteryVolumeを起動する"; Flags: postinstall nowait skipifsilent; Check: not IsUpdateMode
+Filename: "{app}\PotteryVolume_gui\DOSSOK.exe"; Description: "インストール後に DOSSOK を起動する"; Flags: postinstall nowait skipifsilent; Check: not IsUpdateMode
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\PotteryVolume_gui"
@@ -93,7 +93,7 @@ end;
 procedure InitializeWizard;
 begin
   DownloadPage := CreateDownloadPage(
-    'PotteryVolumeのダウンロード',
+    'DOSSOK のダウンロード',
     'アプリケーションをダウンロードしています。', @OnDownloadProgress);
   DownloadPage.ShowBaseNameInsteadOfUrl := True;
 end;
@@ -117,7 +117,7 @@ begin
   LogPath := ExpandConstant('{log}');
   if LogPath = '' then
     LogPath := ExpandConstant('{%TEMP}');
-  Result := 'PotteryVolumeの準備に失敗しました。' + #13#10 + '工程: ' + Stage;
+  Result := 'DOSSOK の準備に失敗しました。' + #13#10 + '工程: ' + Stage;
   if Trim(Detail) <> '' then
     Result := Result + #13#10 + Detail;
   Result := Result + #13#10 + 'Setup ログ: ' + LogPath;
@@ -189,9 +189,9 @@ begin
   SetPayloadStage(Stage, 'ZIP の展開', PayloadZip + ' -> ' + StagingRoot);
   ExtractArchive(PayloadZip, StagingRoot, '', True, nil);
   NewGuiDirectory := StagingRoot + '\PotteryVolume_gui';
-  SetPayloadStage(Stage, 'EXE の存在確認', NewGuiDirectory + '\PotteryVolume_gui.exe');
-  if not FileExists(NewGuiDirectory + '\PotteryVolume_gui.exe') then
-    RaiseException('ZIPにPotteryVolume_gui.exeがありません。');
+  SetPayloadStage(Stage, 'EXE の存在確認', NewGuiDirectory + '\DOSSOK.exe');
+  if not FileExists(NewGuiDirectory + '\DOSSOK.exe') then
+    RaiseException('ZIPにDOSSOK.exeがありません。');
   PreparedPayload := True;
   Log('Payload preparation complete.');
 end;
@@ -200,7 +200,7 @@ function HasPreparedPayload: Boolean;
 begin
   Result := PreparedPayload and
     (CompareText(StagingRoot, ExpandConstant('{app}\.PotteryVolume-staging')) = 0) and
-    FileExists(StagingRoot + '\PotteryVolume_gui\PotteryVolume_gui.exe');
+    FileExists(StagingRoot + '\PotteryVolume_gui\DOSSOK.exe');
 end;
 
 function PreparePayload: String;
@@ -295,6 +295,25 @@ begin
   Result := True;
 end;
 
+procedure RemoveOldShortcut(const FileName: String);
+var
+  Shell, Shortcut: Variant;
+  OldTarget: String;
+begin
+  if not FileExists(FileName) then Exit;
+  OldTarget := ExpandConstant('{app}\PotteryVolume_gui\PotteryVolume_gui.exe');
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Shortcut := Shell.CreateShortcut(FileName);
+    if (CompareText(Shortcut.TargetPath, OldTarget) = 0) and
+       (Shortcut.Arguments = '') then
+      if not DeleteFile(FileName) then
+        Log('Could not remove old shortcut: ' + FileName);
+  except
+    Log('Leaving old shortcut in place: ' + GetExceptionMessage);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ErrorCode: Integer;
@@ -312,15 +331,19 @@ begin
       ErrorText := GetExceptionMessage;
       Log('Payload replacement failed: ' + ErrorText);
       if SuppressibleMsgBox(
-        'PotteryVolume の更新に失敗しました。' + #13#10 + ErrorText,
+        'DOSSOK の更新に失敗しました。' + #13#10 + ErrorText,
         mbError, MB_OK, IDOK) <> IDOK then
         Log('Unexpected response to payload replacement error.');
       Abort;
     end;
   end;
+  if (CurStep = ssDone) and PayloadReplaced then begin
+    RemoveOldShortcut(ExpandConstant('{autoprograms}\PotteryVolume.lnk'));
+    RemoveOldShortcut(ExpandConstant('{autodesktop}\PotteryVolume.lnk'));
+  end;
   if (CurStep = ssDone) and IsUpdateMode and PayloadReplaced then begin
     AppDirectory := ExpandConstant('{app}\PotteryVolume_gui');
-    AppExecutable := AppDirectory + '\PotteryVolume_gui.exe';
+    AppExecutable := AppDirectory + '\DOSSOK.exe';
     if FileExists(AppExecutable) then begin
       if not Exec(AppExecutable, '', AppDirectory, SW_SHOWNORMAL,
         ewNoWait, ErrorCode) then
@@ -334,7 +357,9 @@ var
   Executable: String;
   Registered: Boolean;
 begin
-  Executable := ExpandConstant('{app}\PotteryVolume_gui\PotteryVolume_gui.exe');
+  Executable := ExpandConstant('{app}\PotteryVolume_gui\DOSSOK.exe');
+  if not FileExists(Executable) then
+    Executable := ExpandConstant('{app}\PotteryVolume_gui\PotteryVolume_gui.exe');
   if FileExists(Executable) then begin
     Registered := RegisterExtraCloseApplicationsResource(False, Executable);
     if not Registered then

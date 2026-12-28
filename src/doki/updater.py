@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+from doki import windows_package
+
 GITHUB_REPOSITORY = "ayane0857/doki"
 GITHUB_RELEASES_BASE_URL = f"https://github.com/{GITHUB_REPOSITORY}/releases/download"
 GITHUB_LATEST_COMMIT_API_URL = (
@@ -36,6 +38,11 @@ class DownloadCancelled(UpdateError):
 
 
 ProgressCallback = Callable[[int, int | None], bool]
+
+
+def _require_self_updates() -> None:
+    if not windows_package.self_updates_allowed():
+        raise UpdateError("この環境ではアプリ内更新を利用できません。")
 
 
 def validate_https_url(url: str) -> str:
@@ -79,6 +86,7 @@ def parse_release_version(content: str | bytes) -> str:
 
 def resolve_latest_release(timeout: float = REQUEST_TIMEOUT_SECONDS) -> str:
     """Fetch the commit targeted by the rolling GitHub latest tag."""
+    _require_self_updates()
     url = validate_https_url(GITHUB_LATEST_COMMIT_API_URL)
     with _open_https_url(
         url, timeout, headers={"Accept": "application/vnd.github.sha"}
@@ -88,6 +96,8 @@ def resolve_latest_release(timeout: float = REQUEST_TIMEOUT_SECONDS) -> str:
 
 def update_available(build_commit: str, latest_commit: str) -> bool:
     """Return whether a packaged build should offer the specified release."""
+    if not windows_package.self_updates_allowed():
+        return False
     if build_commit.lower() == "dev" or not _RELEASE_PATTERN.fullmatch(build_commit):
         return False
     latest = parse_release_version(latest_commit)
@@ -143,6 +153,7 @@ def _fetch_metadata(url: str, timeout: float, limit: int) -> bytes:
 
 def fetch_setup_sha256(commit: str, timeout: float = REQUEST_TIMEOUT_SECONDS) -> str:
     """Reject unsigned metadata and releases that changed after user confirmation."""
+    _require_self_updates()
     commit = parse_release_version(commit)
     url = validate_https_url(f"{PAYLOAD_BASE_URL}/PotteryVolume-Setup.exe.sha256")
     metadata = _fetch_metadata(url, timeout, 4096)
@@ -161,6 +172,7 @@ def download_setup(
     timeout: float = REQUEST_TIMEOUT_SECONDS,
 ) -> Path:
     """Download a Setup.exe, verify its checksum, then atomically publish it."""
+    _require_self_updates()
     expected_hash = fetch_setup_sha256(commit, timeout)
     url = validate_https_url(
         f"{PAYLOAD_BASE_URL}/PotteryVolume-Setup.exe"

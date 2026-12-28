@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources targetOsVersion="10.0.0" majorVersion="1">
+  <!-- Keep all scales in this one package. Index only images, never the Python tree. -->
+  <index root="\" startIndexAt="\">
+    <default>
+      <qualifier name="Language" value="ja-JP" />
+      <qualifier name="Scale" value="100" />
+    </default>
+    <indexer-config type="folder" foldernameAsQualifier="true" filenameAsQualifier="true" qualifierDelimiter="." />
+  </index>
+</resources>

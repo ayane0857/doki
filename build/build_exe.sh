@@ -42,4 +42,4 @@ fi
 
 echo
 echo "Built: $repo_root/build/dist/PotteryVolume/PotteryVolume"
-echo "Built: $repo_root/build/dist/PotteryVolume_gui/PotteryVolume_gui"
+echo "Built: $repo_root/build/dist/PotteryVolume_gui/DOSSOK"

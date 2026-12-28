@@ -260,6 +260,8 @@ def _build_view_menu(self: MainWindow) -> None:
         menu.addAction(action)
         self.theme_actions[theme] = action
     self.dark_mode_action = self.theme_actions["dark"]
+    if not self.self_updates_enabled:
+        return
     menu.addSeparator()
     self.check_updates_action = QAction("更新を確認…", self)
     self.check_updates_action.triggered.connect(self.check_for_updates_manually)

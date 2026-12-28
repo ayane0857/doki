@@ -17,6 +17,13 @@ __pycache__/
 !/build/scripts/
 /build/scripts/*
 !/build/scripts/*.py
+!/build/msix/
+/build/msix/*
+!/build/msix/*.xml
+*.msix
+*.msix.sha256
+*.pfx
+*.p12
 !/build/installer/
 /build/installer/*
 !/build/installer/PotteryVolume.iss

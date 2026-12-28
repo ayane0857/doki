@@ -100,7 +100,7 @@ def test_scale_worker_emits_typed_finished_payload(monkeypatch, tmp_path: Path) 
     monkeypatch.setattr(workers_module, "analyze_scale_candidates", lambda _image: ([], []))
     worker = ScaleWorker(path, generation=42)
     finished: list[object] = []
-    worker.finished.connect(finished.append)
+    worker.succeeded.connect(finished.append)
 
     worker.run()
 
@@ -113,7 +113,7 @@ def test_analysis_worker_emits_typed_finished_payload(monkeypatch, tmp_path: Pat
     monkeypatch.setattr(workers_module, "analyze_detailed", lambda _params: output)
     worker = AnalysisWorker(AnalysisParams(input_path=path), generation=44)
     finished: list[object] = []
-    worker.finished.connect(finished.append)
+    worker.succeeded.connect(finished.append)
 
     worker.run()
 
@@ -133,7 +133,7 @@ def test_pair_worker_uses_two_paths_and_emits_typed_payload(
     )
     worker = PairWorker(paths, generation=43)
     finished: list[object] = []
-    worker.finished.connect(finished.append)
+    worker.succeeded.connect(finished.append)
 
     worker.run()
 
