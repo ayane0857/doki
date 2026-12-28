@@ -905,9 +905,19 @@ def test_restored_automatic_scale_allows_clicking_another_candidate(qt_widget):
     dialog.show()
     QApplication.processEvents()
     canvas = dialog.canvas
+    QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=canvas._screen_point((30, 40)).toPoint())
+    assert not canvas.manual_points
     QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=canvas._screen_point((160, 150)).toPoint())
     assert not canvas.manual_points
     assert dialog._selected_points() == [(30, 150), (330, 150)]
+    start = canvas._screen_point((30, 150)).toPoint()
+    end = canvas._screen_point((55, 150)).toPoint()
+    QTest.mousePress(canvas, Qt.MouseButton.LeftButton, pos=start)
+    QTest.mouseMove(canvas, end)
+    QTest.mouseRelease(canvas, Qt.MouseButton.LeftButton, pos=end)
+    assert len(canvas.manual_points) == 2
+    assert canvas.manual_points[0][0] == pytest.approx(55, abs=1)
+    assert canvas.manual_points[1] == (330, 150)
 
 
 def test_scale_canvas_fits_wide_scans_and_skips_offscreen_rendering(qt_widget):

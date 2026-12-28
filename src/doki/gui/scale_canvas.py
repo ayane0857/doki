@@ -54,10 +54,12 @@ class ScaleCanvas(QWidget):
         self.labels = labels
         self.bars = bars
         self.selected_index = selected_index
+        self._drag_endpoint = None
         self.manual_points = []
         self.update()
 
     def clear_manual_points(self) -> None:
+        self._drag_endpoint = None
         self.manual_points = []
         self.update()
         if self.on_changed:
@@ -213,10 +215,7 @@ class ScaleCanvas(QWidget):
             distances = [math.hypot(x - p.x(), y - p.y()) for p in map(self._screen_point, points)]
             closest = int(np.argmin(distances))
             if distances[closest] <= 16:
-                if not self.manual_points:
-                    self.manual_points = list(points)
                 self._drag_endpoint = closest
-                self.update()
                 return
 
         # Clicking any detected rail selects it directly. Endpoint handles
@@ -254,6 +253,8 @@ class ScaleCanvas(QWidget):
         if self._drag_endpoint is not None:
             point = self._to_image(x, y)
             if point is not None:
+                if not self.manual_points:
+                    self.manual_points = self._display_points()
                 self.manual_points[self._drag_endpoint] = point
                 self.update()
                 if self.on_changed:
