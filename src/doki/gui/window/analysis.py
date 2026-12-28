@@ -198,3 +198,4 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
     result = self.current_analysis.result
     path = Path(str(result["input"]))
     self.history.append(self._history_row(result, path))
+    self.history_appended.emit()

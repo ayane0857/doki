@@ -5,6 +5,7 @@ from __future__ import annotations
 import codecs
 import csv
 from io import StringIO
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QSaveFile, Qt
@@ -135,6 +136,39 @@ def test_history_dialog_offers_all_row_export_when_populated(
         assert file_dialogs == [
             ("csv", ["CSV ファイル (*.csv)"], QFileDialog.AcceptMode.AcceptSave)
         ] * (0 if empty else 2)
+    finally:
+        window.close()
+        window.deleteLater()
+
+
+def test_measurement_finishing_with_history_open_is_included_in_csv(
+    qt_app, tmp_path, monkeypatch
+):
+    from doki.cli import analyze_detailed
+    from doki.gui.workers import AnalysisFinished
+
+    image = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(image)
+    output = analyze_detailed(window._analysis_params())
+    destination = tmp_path / "履歴.csv"
+
+    def finish_calculation(dialog):
+        table = dialog.findChild(HistoryTable)
+        buttons = {button.text(): button for button in dialog.findChildren(QPushButton)}
+        save = buttons["CSV に保存…"]
+        assert table.rowCount() == 0 and not save.isEnabled()
+        window._analysis_finished(AnalysisFinished(window.analysis_generation, output))
+        assert table.rowCount() == 1 and save.isEnabled()
+        assert any(label.text() == "全1件" for label in dialog.findChildren(QLabel))
+        save.click()
+
+    monkeypatch.setattr(QDialog, "exec", finish_calculation)
+    monkeypatch.setattr(QFileDialog, "exec", lambda _: QDialog.DialogCode.Accepted)
+    monkeypatch.setattr(QFileDialog, "selectedFiles", lambda _: [str(destination)])
+    try:
+        window.show_history()
+        with destination.open(encoding="utf-8-sig", newline="") as stream:
+            assert list(csv.DictReader(stream)) == window.history
     finally:
         window.close()
         window.deleteLater()

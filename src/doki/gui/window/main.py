@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QSettings, Qt, Signal
 from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -49,6 +49,7 @@ from doki.scale.calibration import (
 
 
 class MainWindow(QMainWindow):
+    history_appended = Signal()
     status: QLabel
     image_edit: QLineEdit
     scale_image_edit: QLineEdit

@@ -63,17 +63,10 @@ class HistoryTable(QTableWidget):
     def __init__(
         self, records: list[dict[str, str]], parent: QWidget | None = None
     ) -> None:
-        super().__init__(len(records), len(HISTORY_HEADERS), parent)
+        super().__init__(0, len(HISTORY_HEADERS), parent)
         self._records = records
         self.setHorizontalHeaderLabels(list(HISTORY_HEADERS))
-        for row, record in enumerate(records):
-            for col, header in enumerate(HISTORY_HEADERS):
-                item = QTableWidgetItem(record.get(header, ""))
-                if col:
-                    item.setTextAlignment(
-                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
-                    )
-                self.setItem(row, col, item)
+        self.append_new_records()
         self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         self.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectItems)
         self.setSelectionMode(QTableWidget.SelectionMode.ExtendedSelection)
@@ -85,6 +78,19 @@ class HistoryTable(QTableWidget):
         self.customContextMenuRequested.connect(self._show_menu)
         if records:
             self.setCurrentCell(0, 0)
+
+    def append_new_records(self) -> None:
+        """Include analyses completed while the modal history window is open."""
+        first = self.rowCount()
+        self.setRowCount(len(self._records))
+        for row in range(first, len(self._records)):
+            for col, header in enumerate(HISTORY_HEADERS):
+                item = QTableWidgetItem(self._records[row].get(header, ""))
+                if col:
+                    item.setTextAlignment(
+                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+                    )
+                self.setItem(row, col, item)
 
     def _cell(self, row: int, col: int) -> str:
         item = self.item(row, col)
@@ -249,8 +255,18 @@ def show_history(self: MainWindow) -> None:
     close.clicked.connect(dialog.accept)
     footer.addWidget(close)
     layout.addLayout(footer)
-    dialog.exec()
-    dialog.deleteLater()
+    def include_measurement() -> None:
+        table.append_new_records()
+        count.setText(f"全{table.rowCount():,}件")
+        hint.setText("新しい測定結果を追加しました。CSV にはすべての行が含まれます。")
+        save.setEnabled(True)
+
+    self.history_appended.connect(include_measurement)
+    try:
+        dialog.exec()
+    finally:
+        self.history_appended.disconnect(include_measurement)
+        dialog.deleteLater()
 
 
 def show_license(self: MainWindow) -> None:
