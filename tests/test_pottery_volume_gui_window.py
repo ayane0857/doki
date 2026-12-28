@@ -890,6 +890,45 @@ def test_scale_dialog_keeps_applied_pair_until_label_is_explicitly_changed(monke
     assert dialog.bar_combo.currentIndex() == 0
 
 
+def test_restored_automatic_scale_allows_clicking_another_candidate(qt_widget):
+    from doki.gui.scale_dialog import ScaleCalibrationDialog
+    from doki.scale.models import ScaleBarCandidate
+
+    first = ScaleBarCandidate(30, 40, 230, 40, 0.95, 1)
+    second = ScaleBarCandidate(30, 150, 330, 150, 0.90, 1)
+    path = Path(__file__).parent / "fixtures/scale_image.png"
+    dialog = ScaleCalibrationDialog(
+        path, [], [first, second], 100, None,
+        selected_bar=first, selected_points=((30, 40), (230, 40)),
+    )
+    qt_widget(dialog)
+    dialog.show()
+    QApplication.processEvents()
+    canvas = dialog.canvas
+    QTest.mouseClick(canvas, Qt.MouseButton.LeftButton, pos=canvas._screen_point((160, 150)).toPoint())
+    assert not canvas.manual_points
+    assert dialog._selected_points() == [(30, 150), (330, 150)]
+
+
+def test_scale_canvas_fits_wide_scans_and_skips_offscreen_rendering(qt_widget):
+    import numpy as np
+
+    from doki.gui.scale_canvas import ScaleCanvas
+
+    canvas = ScaleCanvas(np.zeros((50, 20_000), dtype=np.uint8))
+    qt_widget(canvas)
+    canvas.resize(500, 320)
+    canvas.show()
+    QApplication.processEvents()
+    assert canvas.offset_x == pytest.approx(12)
+    assert canvas._screen_point((20_000, 0)).x() == pytest.approx(488)
+    canvas.scale = 8
+    canvas.offset_x = canvas.width() + 1
+    assert canvas._scaled_image() is None
+    canvas.fit_image()
+    assert canvas._scaled_image() is not None
+
+
 def test_single_manual_endpoint_cannot_confirm_a_detected_bar(monkeypatch, qt_widget):
     from PySide6.QtWidgets import QDialog, QMessageBox
 

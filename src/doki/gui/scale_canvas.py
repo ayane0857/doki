@@ -19,7 +19,7 @@ class ScaleCanvas(QWidget):
 
     def __init__(self, image: np.ndarray, parent: Any = None) -> None:
         super().__init__(parent)
-        self.setMinimumSize(640, 430)
+        self.setMinimumSize(320, 260)
         self.setMouseTracking(True)
         self.image_height, self.image_width = image.shape[:2]
         rgb = image[:, :, ::-1].copy() if image.ndim == 3 else cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
@@ -34,6 +34,7 @@ class ScaleCanvas(QWidget):
         self.scale = min(1.0, 800 / self.image_width, 560 / self.image_height)
         self.offset_x = 12.0
         self.offset_y = 12.0
+        self._fit_on_resize = True
         self.bars: list[ScaleBarCandidate] = []
         self.labels: list[ScaleTextCandidate] = []
         self.selected_index = -1
@@ -62,15 +63,24 @@ class ScaleCanvas(QWidget):
         if self.on_changed:
             self.on_changed()
 
-    def fit_image(self) -> None:
-        self.scale = min(
+    def _fit_scale(self) -> float:
+        return min(
             1.0,
-            max(0.05, (self.width() - 24) / self.image_width),
-            max(0.05, (self.height() - 24) / self.image_height),
+            (self.width() - 24) / self.image_width,
+            (self.height() - 24) / self.image_height,
         )
+
+    def fit_image(self) -> None:
+        self._fit_on_resize = True
+        self.scale = self._fit_scale()
         self.offset_x = (self.width() - self.image_width * self.scale) / 2
         self.offset_y = (self.height() - self.image_height * self.scale) / 2
         self.update()
+
+    def resizeEvent(self, event: Any) -> None:
+        super().resizeEvent(event)
+        if self._fit_on_resize:
+            self.fit_image()
 
     def _to_image(self, x: float, y: float) -> tuple[float, float] | None:
         ix = (x - self.offset_x) / self.scale
@@ -95,7 +105,7 @@ class ScaleCanvas(QWidget):
             self.offset_y + point[1] * self.scale,
         )
 
-    def _scaled_image(self) -> Any:
+    def _scaled_image(self) -> tuple[QPixmap, tuple[int, int, int, int]] | None:
         visible_x0 = max(0, int(math.floor(-self.offset_x / self.scale)))
         visible_y0 = max(0, int(math.floor(-self.offset_y / self.scale)))
         visible_x1 = min(
@@ -107,8 +117,8 @@ class ScaleCanvas(QWidget):
             int(math.ceil((self.height() - self.offset_y) / self.scale)),
         )
         if visible_x1 <= visible_x0 or visible_y1 <= visible_y0:
-            visible_x0, visible_y0 = 0, 0
-            visible_x1, visible_y1 = self.image_width, self.image_height
+            # Never allocate a full, zoomed-in copy for a completely hidden image.
+            return None
         source = (visible_x0, visible_y0, visible_x1 - visible_x0, visible_y1 - visible_y0)
         size = (
             max(1, round(source[2] * self.scale)),
@@ -139,7 +149,11 @@ class ScaleCanvas(QWidget):
     def paintEvent(self, _event: Any) -> None:
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor("#172033"))
-        shown, source = self._scaled_image()
+        visible = self._scaled_image()
+        if visible is None:
+            painter.end()
+            return
+        shown, source = visible
         source_x, source_y, _source_width, _source_height = source
         painter.drawPixmap(
             round(self.offset_x + source_x * self.scale),
@@ -232,6 +246,7 @@ class ScaleCanvas(QWidget):
     def mouseMoveEvent(self, event: Any) -> None:
         x, y = event.position().x(), event.position().y()
         if self._pan_anchor is not None:
+            self._fit_on_resize = False
             self.offset_x = self._pan_origin[0] + x - self._pan_anchor[0]
             self.offset_y = self._pan_origin[1] + y - self._pan_anchor[1]
             self.update()
@@ -254,7 +269,8 @@ class ScaleCanvas(QWidget):
         if not steps:
             return
         old_scale = self.scale
-        new_scale = max(0.03, min(8.0, old_scale * (1.2 ** steps)))
+        new_scale = max(min(0.03, self._fit_scale()), min(8.0, old_scale * (1.2 ** steps)))
+        self._fit_on_resize = False
         x, y = event.position().x(), event.position().y()
         image_x = (x - self.offset_x) / old_scale
         image_y = (y - self.offset_y) / old_scale

@@ -68,7 +68,8 @@ class ScaleCalibrationDialog(QDialog):
     ) -> None:
         super().__init__(parent)
         self.setWindowTitle(f"目盛り線を確認・修正 - {path.name}")
-        self.resize(1180, 760)
+        screen = self.screen().availableGeometry()
+        self.resize(min(1180, screen.width() - 32), min(760, screen.height() - 64))
         self.mm_per_px: float | None = None
         self.line_pixels: float | None = None
         self.length_mm: float | None = None
@@ -79,9 +80,11 @@ class ScaleCalibrationDialog(QDialog):
         self.default_length_mm = default_length_mm
 
         outer = QVBoxLayout(self)
-        outer.addWidget(QLabel(
+        instructions = QLabel(
             "候補線を選び、赤い端点をドラッグして調整できます。候補がない場合は画像上を2回クリックしてください。"
-        ))
+        )
+        instructions.setWordWrap(True)
+        outer.addWidget(instructions)
         body = QHBoxLayout()
         self.canvas = ScaleCanvas(self.image)
         body.addWidget(self.canvas, 1)
@@ -231,7 +234,8 @@ class ScaleCalibrationDialog(QDialog):
             selected_bar_index = -1
         self.bar_combo.blockSignals(False)
         self.canvas.set_candidates(self.all_labels, self.bars, selected_bar_index)
-        if preferred_points is not None:
+        # Restoring an unmodified OCR line must still allow clicks on other candidates.
+        if preferred_points is not None and list(preferred_points) != self._selected_points():
             self.canvas.manual_points = list(preferred_points)
         self._update_readout()
 
