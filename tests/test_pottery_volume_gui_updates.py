@@ -463,3 +463,35 @@ def test_instant_download_is_finalized_once_on_gui_thread(monkeypatch, qt_widget
     QCoreApplication.processEvents()
     assert results == [(tmp_path / "PotteryVolume-Setup.exe", main_thread(), None)]
     assert window.update_progress_dialog is None
+
+
+def test_cancel_before_queued_completion_discards_installer(monkeypatch, qt_widget, tmp_path):
+    from PySide6.QtWidgets import QPushButton
+
+    directory = tmp_path / "pending"
+    directory.mkdir()
+    monkeypatch.setattr(updates_module.sys, "platform", "win32")
+    monkeypatch.setattr(updates_module.tempfile, "mkdtemp", lambda **_: str(directory))
+    window = MainWindow(None)
+    qt_widget(window)
+    launches = []
+
+    def download(_commit, destination, *, progress):
+        destination.write_bytes(b"verified")
+        progress(8, 8)
+        return destination
+
+    monkeypatch.setattr(workers_module, "download_setup", download)
+    monkeypatch.setattr(window, "_update_download_finished", launches.append)
+    window._download_update_setup("b" * 40)
+    thread = window.update_download_thread
+    assert thread is not None and thread.wait(5000)
+    # The worker succeeded, but its queued notifications haven't reached the GUI yet.
+    window.update_progress_dialog.findChild(QPushButton).click()
+    QCoreApplication.processEvents()
+
+    assert launches == []
+    assert window.update_progress_dialog is None
+    assert window.update_download_thread is None
+    assert window._pending_setup_installer_path is None
+    assert not directory.exists()

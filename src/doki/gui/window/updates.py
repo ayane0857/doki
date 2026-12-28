@@ -168,15 +168,16 @@ def _download_update_setup(self: MainWindow, commit: str) -> None:
 
 def _update_download_progress(self: MainWindow, received: int, total: int) -> None:
     dialog = self.update_progress_dialog
-    if dialog is None:
+    if dialog is None or dialog.wasCanceled():
         return
     if total > 0:
         dialog.setRange(0, 100)
-        dialog.setValue(min(received * 100 // total, 100))
         dialog.setLabelText(
             f"更新プログラムをダウンロードしています… "
             f"{received // (1024 * 1024)} / {total // (1024 * 1024)} MB"
         )
+        # A modal progress dialog can dispatch completion events inside setValue().
+        dialog.setValue(min(received * 100 // total, 100))
     else:
         dialog.setRange(0, 0)
 
@@ -203,6 +204,10 @@ def _finish_update_download_thread(self: MainWindow) -> None:
     self._pending_setup_installer_path = None
     self._clear_update_download_worker()
     if installer_path is not None:
+        # Cancellation can arrive after the last chunk, even after run() returned.
+        if self.update_progress_dialog is not None and self.update_progress_dialog.wasCanceled():
+            self._update_download_cancelled()
+            return
         self._update_download_finished(installer_path)
 
 
