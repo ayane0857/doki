@@ -485,6 +485,41 @@ def test_analysis_preview_checkbox_shows_annotated_image(
     assert not window.preview_checkbox.isChecked()
 
 
+def test_preview_button_reopens_result_without_auto_preview_or_recalculation(qt_widget):
+    from doki.cli import analyze_detailed
+    from doki.gui.style import LIGHT_STYLESHEET
+
+    window = MainWindow(Path(__file__).parent / "fixtures/pottery_image.png")
+    qt_widget(window)
+    window.setStyleSheet(LIGHT_STYLESHEET)
+    window.resize(800, 600)
+    window.show()
+    assert not window.preview_button.isEnabled()
+    output = analyze_detailed(window._analysis_params())
+    window._analysis_finished(AnalysisFinished(window.analysis_generation, output))
+    QApplication.processEvents()
+    assert window.width() <= 800
+    assert window.preview_button.isEnabled()
+    assert window.preview_dialog is None
+    assert not window.preview_checkbox.isChecked()
+
+    for _ in range(2):
+        window.preview_button.click()
+        dialog = window.preview_dialog
+        assert dialog is not None and dialog.isVisible()
+        assert not dialog.image_label.pixmap().isNull()
+        dialog.close()
+        QApplication.processEvents()
+        assert window.preview_dialog is None
+    assert not window.preview_checkbox.isChecked()
+    assert window.current_analysis is output and len(window.history) == 1
+
+    window.preview_button.click()
+    window.image_edit.clear()
+    assert window.preview_dialog is None
+    assert not window.preview_button.isEnabled()
+
+
 def test_profile_editor_switches_between_original_and_analysis_denoised_image(
     tmp_path: Path, monkeypatch, qt_widget
 ):

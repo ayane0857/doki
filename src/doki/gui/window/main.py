@@ -77,6 +77,7 @@ class MainWindow(QMainWindow):
     preview_dialog: _results.AnalysisPreviewDialog | None
     log: QPlainTextEdit
     calculate_button: QPushButton
+    preview_button: QPushButton
     profile_button: QPushButton
     result_copy_buttons: list[QPushButton]
     theme_actions: dict[str, QAction]
@@ -97,7 +98,8 @@ class MainWindow(QMainWindow):
         self.self_updates_enabled = windows_package.self_updates_allowed()
         title_version = f"v{build_version}" if build_version != "dev" else "開発版"
         self.setWindowTitle(f"DOSSOK — 土器体積・容量推定 ({title_version})")
-        self.resize(1100, 700)
+        screen = self.screen().availableGeometry()
+        self.resize(min(1100, screen.width() - 32), min(700, screen.height() - 64))
         self.setAcceptDrops(True)
         self.last_info: Info | None = None
         self.history: list[dict[str, str]] = []
@@ -186,6 +188,7 @@ class MainWindow(QMainWindow):
     _analysis_finished = _analysis._analysis_finished
 
     _refresh_result = _results._refresh_result
+    _enable_result_actions = _results._enable_result_actions
     _show_analysis_preview = _results._show_analysis_preview
     _preview_option_changed = _results._preview_option_changed
     _preview_dialog_closed = _results._preview_dialog_closed

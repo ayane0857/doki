@@ -117,7 +117,7 @@ def calculate(self: MainWindow) -> None:
     self.analysis_generation += 1
     generation = self.analysis_generation
     self.calculate_button.setEnabled(False)
-    self.profile_button.setEnabled(False)
+    self._enable_result_actions(False)
     self.status.setText("計算中…")
     thread = AnalysisWorker(params, generation)
     thread.setParent(self)
@@ -146,9 +146,7 @@ def _analysis_failed(self: MainWindow, payload: WorkerFailed) -> None:
         )
     else:
         same_retained_image = False
-    self.profile_button.setEnabled(same_retained_image)
-    for button in self.result_copy_buttons:
-        button.setEnabled(same_retained_image)
+    self._enable_result_actions(same_retained_image)
     if (
         generation != self.analysis_generation
         or not current_text
@@ -177,9 +175,7 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
             same_retained_image = self._same_path(
                 self.current_analysis.params.input_path, Path(current_text)
             )
-        self.profile_button.setEnabled(same_retained_image)
-        for button in self.result_copy_buttons:
-            button.setEnabled(same_retained_image)
+        self._enable_result_actions(same_retained_image)
         self.status.setText("入力が変更されたため、古い解析結果を破棄しました。再計算してください。")
         return
     if payload.staged_debug is not None:
@@ -196,9 +192,8 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
             self._analysis_failed(WorkerFailed(generation, output.params.input_path, str(exc)))
             return
     self.current_analysis = output
-    self.profile_button.setEnabled(True)
     self._refresh_result()
-    if self.preview_checkbox.isChecked():
+    if self.preview_checkbox.isChecked() and self.preview_dialog is None:
         self._show_analysis_preview()
     result = self.current_analysis.result
     path = Path(str(result["input"]))

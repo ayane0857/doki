@@ -122,9 +122,7 @@ def _analysis_settings_changed(self: MainWindow) -> None:
         return
     self.current_analysis = None
     self.last_info = None
-    self.profile_button.setEnabled(False)
-    for button in self.result_copy_buttons:
-        button.setEnabled(False)
+    self._enable_result_actions(False)
     self.capacity_label.setText("—")
     self.wall_label.setText("—")
     self.details_label.clear()

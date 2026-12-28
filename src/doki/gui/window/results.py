@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMessageBox,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -38,7 +39,8 @@ class AnalysisPreviewDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("解析プレビュー（輪郭確認）")
         self.setMinimumSize(640, 480)
-        self.resize(1000, 720)
+        screen = self.screen().availableGeometry()
+        self.resize(min(1000, screen.width() - 32), min(720, screen.height() - 64))
         self._source_pixmap: QPixmap | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(18, 18, 18, 14)
@@ -49,6 +51,8 @@ class AnalysisPreviewDialog(QDialog):
         layout.addWidget(title)
         self.image_info = QLabel()
         self.image_info.setObjectName("previewSource")
+        self.image_info.setTextFormat(Qt.TextFormat.PlainText)
+        self.image_info.setWordWrap(True)
         layout.addWidget(self.image_info)
 
         frame = QFrame()
@@ -58,6 +62,7 @@ class AnalysisPreviewDialog(QDialog):
         self.image_label = QLabel()
         self.image_label.setObjectName("previewImage")
         self.image_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.image_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
         self.image_label.setMinimumSize(480, 320)
         frame_layout.addWidget(self.image_label, 1)
         layout.addWidget(frame, 1)
@@ -168,6 +173,11 @@ def _preview_dialog_closed(self: MainWindow, dialog: QDialog) -> None:
     self.preview_dialog = None
 
 
+def _enable_result_actions(self: MainWindow, enabled: bool) -> None:
+    for button in (self.preview_button, self.profile_button, *self.result_copy_buttons):
+        button.setEnabled(enabled)
+
+
 def _refresh_result(self: MainWindow) -> None:
     output = self.current_analysis
     if output is None:
@@ -204,6 +214,11 @@ def _refresh_result(self: MainWindow) -> None:
     )
     self.capacity_label.setText(f"{capacity:.2f} {unit}")
     self.wall_label.setText(f"{wall:.2f} {unit}")
+    # Pixel volumes typically need several more digits than millilitres.
+    values = (self.capacity_label, self.wall_label)
+    compact = any(len(label.text()) > 12 for label in values)
+    for label in values:
+        label.setStyleSheet("font-size: 15pt;" if compact else "")
     self.details_label.setText(
         f"\u5668\u9ad8: {result['vessel_height']:.2f} {length}\n"
         f"\u53e3\u5f84: {result['mouth_diameter']:.2f} {length}\n"
@@ -233,8 +248,7 @@ def _refresh_result(self: MainWindow) -> None:
         status += "（JSON 未保存）"
     self.log.setPlainText("\n".join(log))
     self.status.setText(status)
-    for button in self.result_copy_buttons:
-        button.setEnabled(True)
+    self._enable_result_actions(True)
     if save_error:
         QMessageBox.warning(self, "JSON の保存エラー", save_error)
 

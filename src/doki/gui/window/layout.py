@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSpinBox,
     QSplitter,
     QVBoxLayout,
@@ -44,6 +45,7 @@ def _build_ui(self: MainWindow) -> None:
         "画像を選択（ドラッグ＆ドロップ可）して「体積・容量を計算する」を押してください。"
     )
     self.status.setObjectName("status")
+    self.status.setTextFormat(Qt.TextFormat.PlainText)
     self.status.setWordWrap(True)
     outer.addWidget(self.status)
     splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -59,11 +61,13 @@ def _build_ui(self: MainWindow) -> None:
     files = QGroupBox("画像")
     file_form = QFormLayout(files)
     self.image_edit = QLineEdit()
+    self.image_edit.setPlaceholderText("土器画像を選択またはドロップ")
     self.image_edit.textChanged.connect(self._analysis_input_changed)
     file_form.addRow(
         "土器実測図", self._path_row(self.image_edit, self.browse_image, "土器画像")
     )
     self.scale_image_edit = QLineEdit()
+    self.scale_image_edit.setPlaceholderText("別の画像がある場合のみ")
     self.scale_image_edit.textChanged.connect(self._scale_input_changed)
     file_form.addRow(
         "目盛り画像",
@@ -87,6 +91,7 @@ def _build_ui(self: MainWindow) -> None:
     self.direct_edit = QLineEdit()
     self.bar_px_edit = QLineEdit()
     self.points_edit = QLineEdit()
+    self.points_edit.setPlaceholderText("x0,y0,x1,y1")
     self.known_mm_edit = QLineEdit()
     self.height_edit = QLineEdit()
     self.scale_mode.currentTextChanged.connect(self._update_scale_fields)
@@ -104,7 +109,7 @@ def _build_ui(self: MainWindow) -> None:
     auto.clicked.connect(self.auto_scale)
     scale_buttons.addWidget(measure)
     scale_buttons.addWidget(auto)
-    form.addRow("", scale_buttons)
+    form.addRow(scale_buttons)
     left_layout.addWidget(scale)
 
     # Advanced settings: a checkable box that stays folded until ticked.
@@ -145,7 +150,7 @@ def _build_ui(self: MainWindow) -> None:
         advanced_form.addRow(label, widget)
     advanced_form.addRow("", self.adaptive)
     self.preview_checkbox = QCheckBox("計算後に輪郭確認プレビューを表示")
-    advanced_form.addRow("", self.preview_checkbox)
+    advanced_form.addRow(self.preview_checkbox)
     advanced_layout = QVBoxLayout(advanced)
     advanced_layout.addWidget(advanced_body)
     advanced_body.setVisible(False)
@@ -173,6 +178,10 @@ def _build_ui(self: MainWindow) -> None:
     self.details_label.setObjectName("details")
     for widget in (self.capacity_label, self.wall_label):
         widget.setObjectName("bigValue")
+        widget.setWordWrap(True)
+        widget.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    self.details_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    self.details_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
     for column, text in enumerate(("内腔容量", "器壁体積")):
         caption = QLabel(text)
         caption.setObjectName("caption")
@@ -180,6 +189,20 @@ def _build_ui(self: MainWindow) -> None:
     result_grid.addWidget(self.capacity_label, 1, 0)
     result_grid.addWidget(self.wall_label, 1, 1)
     result_grid.addWidget(self.details_label, 2, 0, 1, 2)
+    self.result_copy_buttons = []
+    copy_actions = (
+        ("TSV行をコピー", lambda: self._copy_last_info(build_tsv_row)),
+        ("見出し付きTSV行", lambda: self._copy_last_info(build_tsv_row, True)),
+        ("縦テーブルをコピー", lambda: self._copy_last_info(build_tsv_table)),
+        ("テキスト要約をコピー", self._copy_text_summary),
+    )
+    for index, (text, callback) in enumerate(copy_actions):
+        button = QPushButton(text)
+        button.clicked.connect(callback)
+        result_grid.addWidget(button, 3 + index // 2, index % 2)
+        self.result_copy_buttons.append(button)
+    result_grid.setColumnStretch(0, 1)
+    result_grid.setColumnStretch(1, 1)
     right_layout.addWidget(result_box)
     self.preview_checkbox.toggled.connect(self._preview_option_changed)
     log_box = QGroupBox("ログ・注意メッセージ")
@@ -197,6 +220,13 @@ def _build_ui(self: MainWindow) -> None:
     self.calculate_button.setDefault(True)
     self.calculate_button.clicked.connect(self.calculate)
     action.addWidget(self.calculate_button, 1)
+    self.preview_button = QPushButton("輪郭プレビュー")
+    self.preview_button.clicked.connect(self._show_analysis_preview)
+    action.addWidget(self.preview_button)
+    self.profile_button = QPushButton("輪郭を手動補正")
+    self.profile_button.clicked.connect(self.edit_profiles)
+    action.addWidget(self.profile_button)
+    self._enable_result_actions(False)
     for text, callback in (
         ("測定履歴", self.show_history),
         ("各種表記", self.show_license),
@@ -204,22 +234,6 @@ def _build_ui(self: MainWindow) -> None:
         button = QPushButton(text)
         button.clicked.connect(callback)
         action.addWidget(button)
-    self.profile_button = QPushButton("輪郭を手動補正")
-    self.profile_button.setEnabled(False)
-    self.profile_button.clicked.connect(self.edit_profiles)
-    action.addWidget(self.profile_button)
-    self.result_copy_buttons = []
-    for text, callback in (
-        ("TSV行をコピー", lambda: self._copy_last_info(build_tsv_row)),
-        ("見出し付きTSV行", lambda: self._copy_last_info(build_tsv_row, True)),
-        ("縦テーブルをコピー", lambda: self._copy_last_info(build_tsv_table)),
-        ("テキスト要約をコピー", self._copy_text_summary),
-    ):
-        button = QPushButton(text)
-        button.setEnabled(False)
-        button.clicked.connect(callback)
-        action.addWidget(button)
-        self.result_copy_buttons.append(button)
     outer.addLayout(action)
     self._update_scale_fields(self.scale_mode.currentText())
     for field in (
