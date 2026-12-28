@@ -14,10 +14,15 @@ QMainWindow, QDialog {{ background: {colors["bg"]}; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
 
 QLabel#status {{ color: {colors["muted"]}; background: {colors["surface"]}; border: 1px solid {colors["border"]}; border-radius: 6px; padding: 6px 10px; }}
-QLabel#caption {{ color: {colors["muted"]}; }}
+QLabel#caption {{ color: {colors["muted"]}; font-weight: 400; }}
 QLabel#bigValue {{ font-size: 20pt; font-weight: 600; font-family: {FONT_MONO}; }}
 QLabel#details {{ padding-top: 8px; }}
 QLabel#previewTitle {{ font-size: 16pt; font-weight: 600; }}
+QLabel#noticesTitle {{ font-size: 15pt; font-weight: 600; }}
+QLabel#noticesBadge {{ color: {colors["muted"]}; background: {colors["surface"]}; border: 1px solid {colors["border"]}; border-radius: 9px; padding: 1px 8px; font-size: 9pt; font-weight: 500; }}
+QLabel#noticesUrl {{ color: {colors["muted"]}; font-family: {FONT_MONO}; font-size: 9pt; font-weight: 400; }}
+QLabel#noticesLink {{ font-weight: 600; padding: 4px 2px; }}
+QTextBrowser#licenseText {{ font-size: 9.5pt; }}
 QLabel#previewSource, QLabel#previewNote {{ color: {colors["muted"]}; }}
 QFrame#previewImageFrame {{ background: {colors["surface"]}; border: 1px solid {colors["border"]}; border-radius: 8px; }}
 QLabel#previewImage {{ background: #17191f; border-radius: 4px; }}

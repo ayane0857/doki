@@ -199,7 +199,7 @@ def _build_ui(self: MainWindow) -> None:
     action.addWidget(self.calculate_button, 1)
     for text, callback in (
         ("測定履歴", self.show_history),
-        ("ライセンス表記", self.show_license),
+        ("各種表記", self.show_license),
     ):
         button = QPushButton(text)
         button.clicked.connect(callback)

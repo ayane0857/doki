@@ -87,8 +87,7 @@ CLI版はコンソールアプリ、GUI版はウィンドウアプリです。GU
 Linux/macOS では `build/build_exe.sh` を実行すると、同じ設定でアプリフォルダーを作成できます。
 スクリプトは共有ライブラリ付きPythonからビルド用のvenvを作成して使用します。
 
-配布フォルダーには `THIRD_PARTY_LICENSES.txt` を同梱します。GUIの
-「ライセンス表記」ボタンからも表示できます。
+配布フォルダーには `THIRD_PARTY_LICENSES.txt` を同梱します。GUI の「各種表記」では、ライセンス情報を確認したり、[プライバシーポリシー](https://doki.ayane0857.net/privacy/)を既定のブラウザーで開いたりできます。
 
 ~~~bash
 bash build/build_exe.sh

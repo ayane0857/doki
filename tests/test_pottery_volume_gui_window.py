@@ -151,6 +151,40 @@ def test_license_dialog_finds_repository_file(qt_widget, monkeypatch):
     assert shown == [license_text]
 
 
+@pytest.mark.parametrize("missing_license", [False, True])
+def test_notices_open_privacy_policy(qt_widget, monkeypatch, tmp_path, missing_license):
+    from PySide6.QtCore import QObject, QUrl, Slot
+    from PySide6.QtGui import QDesktopServices
+    from PySide6.QtWidgets import QDialog, QLabel, QPushButton
+
+    from doki.gui.window import history
+
+    if missing_license:
+        monkeypatch.setattr(history, "__file__", str(tmp_path / "src/doki/gui/window/history.py"))
+    window = MainWindow(None)
+    qt_widget(window)
+    monkeypatch.setattr(QDialog, "exec", lambda dialog: dialog.show())
+    button = next(b for b in window.findChildren(QPushButton) if b.text() == "各種表記")
+    button.click()
+    dialog = window.findChild(QDialog)
+    assert dialog.windowTitle() == "各種表記"
+    link = next(label for label in dialog.findChildren(QLabel) if "プライバシーポリシー" in label.text())
+    opened = []
+
+    class Browser(QObject):
+        @Slot(QUrl)
+        def open_url(self, url):
+            opened.append(url.toString())
+
+    browser = Browser()
+    QDesktopServices.setUrlHandler("https", browser, "open_url")
+    try:
+        QTest.mouseClick(link, Qt.MouseButton.LeftButton)
+    finally:
+        QDesktopServices.unsetUrlHandler("https")
+    assert opened == ["https://doki.ayane0857.net/privacy/"]
+
+
 def test_advanced_settings_group_expands_and_collapses(qt_widget):
     from PySide6.QtWidgets import QGroupBox
 

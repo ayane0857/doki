@@ -302,13 +302,10 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
             current_theme == "system"
             and app.styleHints().colorScheme() == Qt.ColorScheme.Dark
         )
+        colors = DARK_COLORS if uses_dark_palette else LIGHT_COLORS
         palette = app.palette()
-        palette.setColor(
-            QPalette.ColorRole.Accent,
-            QColor(
-                (DARK_COLORS if uses_dark_palette else LIGHT_COLORS)["checkbox"]
-            ),
-        )
+        palette.setColor(QPalette.ColorRole.Accent, QColor(colors["checkbox"]))
+        palette.setColor(QPalette.ColorRole.Link, QColor(colors["accent"]))
         app.setPalette(palette)
         app.setStyleSheet(stylesheet_for_theme(current_theme, app))
 

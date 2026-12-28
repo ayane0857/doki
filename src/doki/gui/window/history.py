@@ -11,9 +11,10 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QGroupBox,
+    QHBoxLayout,
     QLabel,
     QMenu,
-    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -30,6 +31,8 @@ from doki.gui.helpers import (
 if TYPE_CHECKING:
     from doki.gui.window.main import MainWindow
 
+
+PRIVACY_POLICY_URL = "https://doki.ayane0857.net/privacy/"
 
 HISTORY_HEADERS = (
     "画像ファイル",
@@ -204,20 +207,98 @@ def show_license(self: MainWindow) -> None:
     candidates = [Path(meipass) / "THIRD_PARTY_LICENSES.txt"] if meipass else []
     candidates.append(Path(__file__).resolve().parents[4] / "THIRD_PARTY_LICENSES.txt")
     path = next((item for item in candidates if item.is_file()), None)
-    if path is None:
-        QMessageBox.critical(
-            self, "ライセンス表記", "THIRD_PARTY_LICENSES.txt が見つかりません。"
-        )
-        return
     dialog = QDialog(self)
-    dialog.setWindowTitle("ライセンス表記")
-    dialog.resize(760, 620)
+    dialog.setWindowTitle("各種表記")
+    dialog.resize(760, 640)
+    dialog.setMinimumSize(560, 440)
     layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(18, 16, 18, 16)
+    layout.setSpacing(12)
+
+    header = QHBoxLayout()
+    header.setSpacing(10)
+    icon = self.windowIcon()
+    if icon.isNull():
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            icon = app.windowIcon()
+    if not icon.isNull():
+        icon_label = QLabel()
+        icon_label.setPixmap(icon.pixmap(36, 36))
+        icon_label.setFixedSize(36, 36)
+        header.addWidget(icon_label, 0, Qt.AlignmentFlag.AlignVCenter)
+    title_col = QVBoxLayout()
+    title_col.setSpacing(1)
+    title_row = QHBoxLayout()
+    title_row.setSpacing(8)
+    title = QLabel("DOSSOK")
+    title.setObjectName("noticesTitle")
+    version_text = f"v{self.build_version}" if self.build_version != "dev" else "開発版"
+    badge = QLabel(version_text)
+    badge.setObjectName("noticesBadge")
+    title_row.addWidget(title)
+    title_row.addWidget(badge, 0, Qt.AlignmentFlag.AlignVCenter)
+    title_row.addStretch(1)
+    subtitle = QLabel("土器体積・容量推定")
+    subtitle.setObjectName("caption")
+    title_col.addLayout(title_row)
+    title_col.addWidget(subtitle)
+    header.addLayout(title_col, 1)
+    layout.addLayout(header)
+
+    privacy_box = QGroupBox("プライバシーポリシー")
+    privacy_layout = QHBoxLayout(privacy_box)
+    privacy_layout.setContentsMargins(12, 10, 12, 10)
+    privacy_layout.setSpacing(12)
+    privacy_info = QVBoxLayout()
+    privacy_info.setSpacing(3)
+    privacy_desc = QLabel("データの取り扱いについては、Web ページで確認できます。")
+    privacy_desc.setObjectName("caption")
+    privacy_desc.setWordWrap(True)
+    privacy_url = QLabel(PRIVACY_POLICY_URL)
+    privacy_url.setObjectName("noticesUrl")
+    privacy_url.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    privacy_info.addWidget(privacy_desc)
+    privacy_info.addWidget(privacy_url)
+    privacy_layout.addLayout(privacy_info, 1)
+    privacy = QLabel(f'<a href="{PRIVACY_POLICY_URL}">プライバシーポリシーを開く ↗</a>')
+    privacy.setObjectName("noticesLink")
+    privacy.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+    privacy.setOpenExternalLinks(True)
+    privacy.setCursor(Qt.CursorShape.PointingHandCursor)
+    privacy.setToolTip(PRIVACY_POLICY_URL)
+    privacy_layout.addWidget(privacy, 0, Qt.AlignmentFlag.AlignVCenter)
+    layout.addWidget(privacy_box)
+
+    license_box = QGroupBox("第三者ソフトウェアのライセンス")
+    license_layout = QVBoxLayout(license_box)
+    license_layout.setContentsMargins(12, 10, 12, 10)
+    license_layout.setSpacing(8)
+    license_caption = QLabel("同梱されている主な第三者ライブラリーおよびライセンス情報（THIRD_PARTY_LICENSES.txt）")
+    license_caption.setObjectName("caption")
+    license_caption.setWordWrap(True)
+    license_layout.addWidget(license_caption)
     text = QTextBrowser()
-    text.setPlainText(path.read_text(encoding="utf-8"))
-    layout.addWidget(text)
+    text.setObjectName("licenseText")
+    text.setLineWrapMode(QTextBrowser.LineWrapMode.WidgetWidth)
+    text.document().setDocumentMargin(10)
+    if path is None:
+        text.setPlainText("THIRD_PARTY_LICENSES.txt が見つかりません。")
+    else:
+        try:
+            text.setPlainText(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError):
+            text.setPlainText("THIRD_PARTY_LICENSES.txt を読み込めませんでした。")
+    license_layout.addWidget(text, 1)
+    layout.addWidget(license_box, 1)
+
+    footer = QHBoxLayout()
+    footer.addStretch(1)
     close = QPushButton("閉じる")
+    close.setMinimumWidth(96)
+    close.setDefault(True)
     close.clicked.connect(dialog.accept)
-    layout.addWidget(close)
+    footer.addWidget(close)
+    layout.addLayout(footer)
     dialog.exec()
     dialog.deleteLater()
