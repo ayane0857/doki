@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from doki.analysis.core import Profiles
 from doki.gui.profile_editor import ProfileEditorDialog
@@ -14,7 +14,7 @@ from doki.gui.profile_editor import ProfileEditorDialog
 def editor(qt_app: QApplication):
     image = np.full((200, 180), 255, dtype=np.uint8)
     y = np.arange(20.0, 181.0)
-    profiles = Profiles(y, np.full(y.size, 24.0), np.full(y.size, 40.0), 20, 180, 20)
+    profiles = Profiles(y, np.full(y.size, 24), np.full(y.size, 40), 20, 180, 20)
     dialog = ProfileEditorDialog(profiles, image, 90, None)
     try:
         yield dialog
@@ -42,6 +42,27 @@ def test_can_adjust_existing_point_at_control_limit(editor, monkeypatch):
     assert editor.inner_values[1] == pytest.approx(32.0)
     editor._add_control_point(26.0, 31.0, True)
     assert len(editor.sample_y) == profile_editor._MAX_CONTROL_POINTS
+
+
+@pytest.mark.parametrize("value", ["39.9", "-1", "abc", "nan", "inf"])
+def test_invalid_radius_does_not_change_preview_or_allow_confirmation(editor, monkeypatch, value):
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _, title, text: warnings.append(text))
+    editor.table.item(0, 1).setText(value)
+    assert editor.canvas.preview.r_in_px[0] == 24
+    assert editor.canvas.preview.r_out_px[0] == 40
+    editor.accept()
+    assert editor.result() != QDialog.DialogCode.Accepted
+    assert len(warnings) == 1
+    assert "1行目" in warnings[0]
+    if value == "39.9":
+        assert "0.25" in warnings[0]
+
+    editor.table.item(0, 1).setText("39.75")
+    editor.accept()
+    assert editor.result() == QDialog.DialogCode.Accepted
+    assert editor.corrected_profiles.r_in_px[0] == 39.75
+    assert editor.corrected_profiles.r_out_px[0] == 40
 
 
 def test_rotation_axis_can_be_dragged_and_undone(qt_app: QApplication) -> None:

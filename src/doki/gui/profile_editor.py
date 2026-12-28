@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from typing import Any
 
@@ -173,8 +174,8 @@ class ProfileEditorDialog(QDialog):
             np.linspace(0, len(profiles.y_px) - 1, min(40, len(profiles.y_px))).round().astype(int)
         )
         self.sample_y = profiles.y_px[sample_indices]
-        self.inner_values = profiles.r_in_px[sample_indices].copy()
-        self.outer_values = profiles.r_out_px[sample_indices].copy()
+        self.inner_values = profiles.r_in_px[sample_indices].astype(float, copy=False)
+        self.outer_values = profiles.r_out_px[sample_indices].astype(float, copy=False)
         self.original_inner_values = self.inner_values.copy()
         self.original_outer_values = self.outer_values.copy()
 
@@ -216,13 +217,23 @@ class ProfileEditorDialog(QDialog):
     def _table_values(self) -> tuple[np.ndarray, np.ndarray]:
         # Display rounding must not change untouched controls or dragged subpixels.
         inner, outer = self.inner_values.copy(), self.outer_values.copy()
-        for column, values in ((1, inner), (2, outer)):
-            for row, value in enumerate(values):
+        for row in range(len(inner)):
+            for column, values in ((1, inner), (2, outer)):
                 item = self.table.item(row, column)
                 if item is None:
-                    raise ValueError("輪郭の入力欄を確認してください。")
-                if item.text() != f"{value:.2f}":
-                    values[row] = float(item.text())
+                    raise ValueError(f"{row + 1}行目の輪郭の入力欄を確認してください。")
+                if item.text() != f"{values[row]:.2f}":
+                    try:
+                        values[row] = float(item.text())
+                    except ValueError as exc:
+                        raise ValueError(f"{row + 1}行目の半径は数値で入力してください。") from exc
+                if not math.isfinite(values[row]) or values[row] < 0:
+                    raise ValueError(f"{row + 1}行目の半径は0以上の有限の数値で入力してください。")
+            # Match the minimum thickness enforced by apply_profile_overrides.
+            if outer[row] < inner[row] + 0.25:
+                raise ValueError(
+                    f"{row + 1}行目の外面半径は内面半径より0.25 px以上大きくしてください。"
+                )
         return inner, outer
 
     def _populate_table(self) -> None:
@@ -297,10 +308,6 @@ class ProfileEditorDialog(QDialog):
             inner, outer = self._table_values()
         except (ValueError, AttributeError):
             return
-        if not np.all(np.isfinite(inner)) or not np.all(np.isfinite(outer)):
-            return
-        if np.any(inner < 0) or np.any(outer <= inner):
-            return
         self.inner_values, self.outer_values = inner, outer
         self._update_canvas()
         self._commit()
@@ -324,10 +331,6 @@ class ProfileEditorDialog(QDialog):
     def accept(self) -> None:
         try:
             inner, outer = self._table_values()
-            if not np.all(np.isfinite(inner)) or not np.all(np.isfinite(outer)):
-                raise ValueError("半径は有限の数値で入力してください。")
-            if np.any(inner < 0) or np.any(outer <= inner):
-                raise ValueError("外面半径は内面半径より大きくしてください。")
             self.corrected_profiles = self._profiles_for_controls(inner, outer)
         except (ValueError, TypeError) as exc:
             QMessageBox.warning(self, "入力を確認してください", str(exc))
