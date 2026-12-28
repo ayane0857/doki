@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import json
 import math
-import tempfile
 from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -25,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from doki.analysis.core import Profiles, compute_volumes, extract_profiles, visualize
+from doki.analysis.pipeline import validate_output_paths, write_result_json
 from doki.analysis.visualization import detection_overlay
 from doki.cli import AnalysisOutput
 from doki.gui.helpers import outer_volume
@@ -175,29 +174,13 @@ def _refresh_result(self: MainWindow) -> None:
         return
     result = output.result
     path = Path(str(result["input"]))
+    save_error = None
     if output.params.json_out:
         try:
-            output.params.json_out.parent.mkdir(parents=True, exist_ok=True)
-            temp_path: Path | None = None
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=output.params.json_out.parent,
-                prefix=f".{output.params.json_out.name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as temp_file:
-                temp_path = Path(temp_file.name)
-                json.dump(result, temp_file, ensure_ascii=False, indent=2)
-                temp_file.flush()
-            temp_path.replace(output.params.json_out)
-        except (OSError, UnicodeError) as exc:
-            if "temp_path" in locals() and temp_path is not None:
-                try:
-                    temp_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
-            QMessageBox.warning(self, "JSON save failed", str(exc))
+            validate_output_paths(output.params, self._current_scale_path())
+            write_result_json(output.params.json_out, result)
+        except (OSError, ValueError) as exc:
+            save_error = f"JSON を保存できませんでした。\n{output.params.json_out}\n{exc}"
     self.last_info = {
         "title": path.stem,
         "image_name": path.name,
@@ -244,12 +227,16 @@ def _refresh_result(self: MainWindow) -> None:
         log += ["", "\u3010\u6ce8\u610f\u30fb\u8b66\u544a\u3011"] + [
             f"\u30fb{item}" for item in output.warnings
         ]
+    status = f"計算完了: 容量 {capacity:.2f} {unit}"
+    if save_error:
+        log.extend(["", save_error])
+        status += "（JSON 未保存）"
     self.log.setPlainText("\n".join(log))
-    self.status.setText(
-        f"\u8a08\u7b97\u5b8c\u4e86: \u5bb9\u91cf {capacity:.2f} {unit}"
-    )
+    self.status.setText(status)
     for button in self.result_copy_buttons:
         button.setEnabled(True)
+    if save_error:
+        QMessageBox.warning(self, "JSON の保存エラー", save_error)
 
 
 def _copy_last_info(
@@ -377,6 +364,7 @@ def edit_profiles(self: MainWindow) -> None:
             output.warnings.append(warning)
     if output.params.debug_dir:
         try:
+            validate_output_paths(output.params, self._current_scale_path())
             visualize(
                 output.image,
                 corrected_axis_x,

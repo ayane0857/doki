@@ -255,6 +255,38 @@ def test_gui_rejects_json_overwriting_either_image(tmp_path, name, qt_widget):
         window._analysis_params()
 
 
+def test_json_save_error_keeps_previous_file_and_current_measurement(
+    tmp_path, qt_widget, monkeypatch
+):
+    from PySide6.QtWidgets import QMessageBox
+
+    from doki.cli import analyze_detailed
+
+    window = MainWindow(Path(__file__).parent / "fixtures/pottery_image.png")
+    qt_widget(window)
+    destination = tmp_path / "測定.json"
+    destination.write_bytes(b"previous")
+    window.json_edit.setText(str(destination))
+    output = analyze_detailed(window._analysis_params())
+    warnings = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[-1]))
+
+    def refuse_replace(_source, target):
+        assert target == destination
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(Path, "replace", refuse_replace)
+    window._analysis_finished(AnalysisFinished(window.analysis_generation, output))
+
+    assert destination.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [destination]
+    assert window.current_analysis is output and len(window.history) == 1
+    assert all(button.isEnabled() for button in window.result_copy_buttons)
+    assert "JSON 未保存" in window.status.text()
+    assert len(warnings) == 1 and "locked" in warnings[0]
+    assert warnings[0] in window.log.toPlainText()
+
+
 def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget):
     window = MainWindow(None)
     qt_widget(window)
