@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import csv
 import sys
+from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QIODevice, QSaveFile, QStandardPaths, Qt, Signal
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
+    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
     QMenu,
+    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -26,6 +30,7 @@ from PySide6.QtWidgets import (
 from doki.gui.helpers import (
     Result,
     outer_volume,
+    spreadsheet_cell,
 )
 
 if TYPE_CHECKING:
@@ -53,6 +58,7 @@ class HistoryTable(QTableWidget):
     """Spreadsheet-like history grid with copy and cell-clearing support."""
 
     copied = Signal(str)
+    saved = Signal(str)
 
     def __init__(
         self, records: list[dict[str, str]], parent: QWidget | None = None
@@ -80,6 +86,10 @@ class HistoryTable(QTableWidget):
         if records:
             self.setCurrentCell(0, 0)
 
+    def _cell(self, row: int, col: int) -> str:
+        item = self.item(row, col)
+        return spreadsheet_cell(item.text() if item else "", protect_formula=col == 0)
+
     def selection_tsv(self, with_header: bool = False) -> str:
         """Return the selected cells as TSV; the bounding box is used like Excel."""
         indexes = self.selectedIndexes()
@@ -92,17 +102,48 @@ class HistoryTable(QTableWidget):
         if with_header:
             lines.append("\t".join(HISTORY_HEADERS[c] for c in cols))
         for row in rows:
-            cells: list[str] = []
-            for col in cols:
-                item = self.item(row, col) if (row, col) in selected else None
-                text = item.text() if item else ""
-                text = text.replace("\t", " ").replace("\r", " ").replace("\n", " ")
-                # The file-name column is free text: keep Excel from running it as a formula.
-                if col == 0 and text.startswith(("=", "+", "-", "@")):
-                    text = "'" + text
-                cells.append(text)
+            cells = [self._cell(row, col) if (row, col) in selected else "" for col in cols]
             lines.append("\t".join(cells))
         return "\n".join(lines)
+
+    def write_csv(self, path: Path) -> None:
+        """Atomically save all displayed rows, including cleared cells, for Excel."""
+        if path.suffix.lower() != ".csv" or path.resolve().suffix.lower() != ".csv":
+            raise ValueError("保存先のファイル名は .csv で終わるようにしてください。")
+        buffer = StringIO(newline="")
+        writer = csv.writer(buffer)
+        writer.writerow(HISTORY_HEADERS)
+        for row in range(self.rowCount()):
+            writer.writerow(self._cell(row, col) for col in range(self.columnCount()))
+        data = buffer.getvalue().encode("utf-8-sig")
+        output = QSaveFile(str(path))
+        if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+            raise OSError(output.errorString())
+        if output.write(data) != len(data):
+            error = output.errorString()
+            output.cancelWriting()
+            raise OSError(error)
+        if not output.commit():
+            raise OSError(output.errorString())
+
+    def save_csv(self) -> None:
+        documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        dialog = QFileDialog(self, "測定履歴を保存", documents, "CSV ファイル (*.csv)")
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setDefaultSuffix("csv")
+        dialog.selectFile("測定履歴.csv")
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            path = Path(dialog.selectedFiles()[0])
+        finally:
+            dialog.deleteLater()
+        try:
+            self.write_csv(path)
+        except (OSError, ValueError, csv.Error) as exc:
+            QMessageBox.warning(self, "CSV の保存エラー", f"測定履歴を保存できませんでした。\n{path}\n{exc}")
+            return
+        self.saved.emit(f"測定履歴を全{self.rowCount():,}件保存しました（{path.name}）。")
 
     def copy_selection(self, with_header: bool = False) -> None:
         text = self.selection_tsv(with_header)
@@ -182,22 +223,39 @@ def _history_row(self: MainWindow, result: Result, path: Path) -> dict[str, str]
 def show_history(self: MainWindow) -> None:
     dialog = QDialog(self)
     dialog.setWindowTitle("測定履歴一覧")
-    dialog.resize(1200, 420)
+    screen = self.screen().availableGeometry()
+    dialog.resize(min(1200, screen.width() - 32), min(420, screen.height() - 64))
     layout = QVBoxLayout(dialog)
     hint = QLabel(
         "セルをドラッグ・Shift/Ctrl+クリックで選択し、Ctrl+C でコピーできます。"
         "Delete/Backspace で選択セルの内容を消去できます。"
         "列見出し・行番号のクリックで列・行ごと選択、右クリックで見出し付きコピー。"
     )
+    if not self.history:
+        hint.setText("「計算する」を押すと、ここに測定結果が追加されます。")
     hint.setObjectName("caption")
+    hint.setTextFormat(Qt.TextFormat.PlainText)
     hint.setWordWrap(True)
     layout.addWidget(hint)
     table = HistoryTable(self.history)
     table.copied.connect(hint.setText)
+    table.saved.connect(hint.setText)
     layout.addWidget(table, 1)
+    footer = QHBoxLayout()
+    count = QLabel(f"全{table.rowCount():,}件" if self.history else "まだ測定していません。")
+    footer.addWidget(count)
+    footer.addStretch(1)
+    save = QPushButton("CSV に保存…")
+    save.setToolTip("選択範囲にかかわらず、見出しとすべての測定結果を保存します。")
+    save.setEnabled(bool(self.history))
+    save.clicked.connect(table.save_csv)
+    footer.addWidget(save)
     close = QPushButton("閉じる")
+    close.setDefault(True)
+    close.setMinimumWidth(96)
     close.clicked.connect(dialog.accept)
-    layout.addWidget(close)
+    footer.addWidget(close)
+    layout.addLayout(footer)
     dialog.exec()
     dialog.deleteLater()
 

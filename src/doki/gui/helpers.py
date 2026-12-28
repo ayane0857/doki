@@ -216,10 +216,10 @@ def _format_numeric_value(value: str, decimals: int) -> str:
     return f"{numeric_value:.{decimals}f}"
 
 
-def _sanitize_cell(value: str, *, protect_formula: bool = False) -> str:
-    """Keep one TSV cell and optionally neutralize spreadsheet formulas."""
+def spreadsheet_cell(value: str, *, protect_formula: bool = False) -> str:
+    """Keep a single spreadsheet cell and neutralize formulas in free text."""
     sanitized = value.replace("\t", " ").replace("\r", " ").replace("\n", " ")
-    if protect_formula and sanitized.startswith(("=", "+", "-", "@")):
+    if protect_formula and sanitized.lstrip().startswith(("=", "+", "-", "@")):
         return "'" + sanitized
     return sanitized
 
@@ -231,9 +231,9 @@ def build_tsv_row(info: Info, include_header: bool = False) -> str:
     lines: list[str] = []
     if include_header:
         headers = [_row_header(item, context) for item in items]
-        lines.append("\t".join(_sanitize_cell(value) for value in headers))
+        lines.append("\t".join(spreadsheet_cell(value) for value in headers))
     values = [
-        _sanitize_cell(
+        spreadsheet_cell(
             _format_value(_item_value(item, context), item.decimals),
             protect_formula=item.source == "image_name",
         )
@@ -250,14 +250,14 @@ def build_tsv_table(info: Info) -> str:
     for item in TSV_ITEMS:
         if not _include(item, context, "table"):
             continue
-        value = _sanitize_cell(
+        value = spreadsheet_cell(
             _format_value(_item_value(item, context), item.decimals),
             protect_formula=item.source == "image_name",
         )
         unit = _item_unit(item, context, "table")
         rows.append((item.label, value, unit))
     return "\n".join(
-        "\t".join(_sanitize_cell(str(cell)) for cell in row).rstrip() for row in rows
+        "\t".join(spreadsheet_cell(str(cell)) for cell in row).rstrip() for row in rows
     )
 
 
@@ -271,4 +271,5 @@ __all__ = [
     "build_tsv_table",
     "outer_volume",
     "pixel_distance",
+    "spreadsheet_cell",
 ]
