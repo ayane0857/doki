@@ -82,6 +82,20 @@ def test_editor_fits_a_small_display_with_all_controls_visible(editor, qt_app):
     assert not editor.table.geometry().intersects(editor.canvas.geometry())
 
 
+def test_axis_has_visible_contrast_on_white_drawings(editor, qt_app):
+    editor.show()
+    qt_app.processEvents()
+    canvas = editor.canvas
+    rendered = canvas.grab().toImage()
+    center = canvas._screen(0, 100)
+    ratio = rendered.devicePixelRatio()
+    x = round(round(center.x()) * ratio)
+    y = round(center.y() * ratio)
+    values = [rendered.pixelColor(x, y + dy).lightness() for dy in range(round(12 * ratio))]
+    assert min(values) < 160
+    assert max(values) > 230
+
+
 def test_redo_restores_added_point_and_new_edits_discard_redo(editor, qt_app):
     editor.show()
     qt_app.processEvents()

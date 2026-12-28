@@ -198,12 +198,15 @@ class ProfileCanvas(QWidget):
         painter.drawPixmap(0, 0, shown)
         painter.restore()
 
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        axis_x = self.offset_x + (self.axis_x - self.crop_x) * self.scale
+        axis_x = round(self.offset_x + (self.axis_x - self.crop_x) * self.scale)
+        # Dark gaps keep the white dashes visible over white line drawings.
+        painter.setPen(QPen(QColor("#475569"), 1))
+        painter.drawLine(axis_x, 0, axis_x, self.height())
         painter.setPen(QPen(QColor("#f8fafc"), 1, Qt.PenStyle.DashLine))
-        painter.drawLine(round(axis_x), 0, round(axis_x), self.height())
+        painter.drawLine(axis_x, 0, axis_x, self.height())
 
         # Draw every row used by the integrator, but only mark draggable controls.
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         preview = self.preview
         if preview is None:
             rows, inner, outer = self.sample_y, self.inner, self.outer
