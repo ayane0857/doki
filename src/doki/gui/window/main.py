@@ -5,8 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from PySide6.QtCore import QSettings
-from PySide6.QtGui import QAction
+from PySide6.QtCore import QSettings, Qt
+from PySide6.QtGui import QAction, QKeyEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -200,6 +200,17 @@ class MainWindow(QMainWindow):
     @staticmethod
     def _same_path(path_a: Path, path_b: Path) -> bool:
         return path_a.resolve() == path_b.resolve()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        # Let focused editors commit their value before handling an unconsumed Enter.
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and event.modifiers() in (
+            Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier,
+        ):
+            if not event.isAutoRepeat():
+                self.calculate_button.click()
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
     def closeEvent(self, event: Any) -> None:
         workers = (

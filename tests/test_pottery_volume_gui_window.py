@@ -20,6 +20,26 @@ from doki.gui.window.main import HistoryTable, MainWindow
 from doki.gui.workers import AnalysisFinished, WorkerFailed
 
 
+@pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter])
+def test_enter_from_inputs_triggers_one_calculation_when_enabled(qt_widget, monkeypatch, key):
+    clicks = []
+    monkeypatch.setattr(MainWindow, "calculate", lambda self: clicks.append(self.image_edit.text()))
+    window = MainWindow("sample.png")
+    qt_widget(window)
+    window.show()
+    QApplication.processEvents()
+    window.image_edit.setFocus()
+    QTest.keyClick(window.image_edit, key)
+    assert clicks == ["sample.png"]
+    QTest.keyClick(window.image_edit, key, Qt.KeyboardModifier.ControlModifier)
+    window.calculate_button.setEnabled(False)
+    QTest.keyClick(window.image_edit, key)
+    assert clicks == ["sample.png"]
+    window.calculate_button.setEnabled(True)
+    QTest.keyClick(window.calculate_button, key)
+    assert clicks == ["sample.png", "sample.png"]
+
+
 def test_clicks_while_analysis_and_scale_threads_finish(qt_widget, monkeypatch, tmp_path):
     from PySide6.QtCore import QEventLoop, QTimer
     from PySide6.QtWidgets import QMessageBox
