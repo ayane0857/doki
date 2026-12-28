@@ -250,18 +250,18 @@ class ProfileEditorDialog(QDialog):
         )
 
     def _add_control_point(self, y: float, radius: float, is_inner: bool) -> None:
-        if len(self.sample_y) >= _MAX_CONTROL_POINTS:
-            QMessageBox.information(
-                self,
-                "点数の上限",
-                f"手動補正点は{_MAX_CONTROL_POINTS}点まで追加できます。",
-            )
-            return
-        nearest = int(np.argmin(np.abs(self.sample_y - y)))
-        if abs(float(self.sample_y[nearest]) - y) < 0.75:
-            index = nearest
-        else:
-            index = int(np.searchsorted(self.sample_y, y))
+        # The preview and volume calculation only sample the original image rows.
+        # A control between rows would miss its requested radius in both.
+        y = float(self.baseline_y[np.argmin(np.abs(self.baseline_y - y))])
+        index = int(np.searchsorted(self.sample_y, y))
+        if index == len(self.sample_y) or self.sample_y[index] != y:
+            if len(self.sample_y) >= _MAX_CONTROL_POINTS:
+                QMessageBox.information(
+                    self,
+                    "点数の上限",
+                    f"手動補正点は{_MAX_CONTROL_POINTS}点まで追加できます。",
+                )
+                return
             new_y = np.insert(self.sample_y, index, y)
             baseline_inner_at_y = float(np.interp(y, self.baseline_y, self.baseline_inner))
             baseline_outer_at_y = float(np.interp(y, self.baseline_y, self.baseline_outer))

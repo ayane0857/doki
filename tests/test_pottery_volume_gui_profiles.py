@@ -2,12 +2,46 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from doki.analysis.core import Profiles
 from doki.gui.profile_editor import ProfileEditorDialog
+
+
+@pytest.fixture
+def editor(qt_app: QApplication):
+    image = np.full((200, 180), 255, dtype=np.uint8)
+    y = np.arange(20.0, 181.0)
+    profiles = Profiles(y, np.full(y.size, 24.0), np.full(y.size, 40.0), 20, 180, 20)
+    dialog = ProfileEditorDialog(profiles, image, 90, None)
+    try:
+        yield dialog
+    finally:
+        dialog.close()
+        dialog.deleteLater()
+        qt_app.sendPostedEvents(dialog, QEvent.Type.DeferredDelete)
+
+
+def test_added_point_snaps_to_a_row_used_for_integration(editor):
+    # Zoomed clicks can fall between two rows used to compute the volume.
+    editor._add_control_point(26.4, 38.0, True)
+    assert editor.sample_y[2] == 26
+    assert editor.canvas.preview.r_in_px[6] == pytest.approx(38.0)
+    editor.accept()
+    assert editor.corrected_profiles.r_in_px[6] == pytest.approx(38.0)
+
+
+def test_can_adjust_existing_point_at_control_limit(editor, monkeypatch):
+    from doki.gui import profile_editor
+
+    monkeypatch.setattr(profile_editor, "_MAX_CONTROL_POINTS", len(editor.sample_y))
+    monkeypatch.setattr(profile_editor.QMessageBox, "information", lambda *_: None)
+    editor._add_control_point(24.1, 32.0, True)
+    assert editor.inner_values[1] == pytest.approx(32.0)
+    editor._add_control_point(26.0, 31.0, True)
+    assert len(editor.sample_y) == profile_editor._MAX_CONTROL_POINTS
 
 
 def test_rotation_axis_can_be_dragged_and_undone(qt_app: QApplication) -> None:
