@@ -59,8 +59,9 @@ def _estimate_skew(
             zero_score = score
         if score > best_score:
             best_angle, best_score = float(angle), score
-    # Only deskew when it clearly sharpens the row profile.
-    if best_score < zero_score * 1.03:
+    # A downscaled preview may lose all thin strokes. In an all-zero tie
+    # the first angle (-max_angle) has no more support than no rotation.
+    if best_score == 0.0 or best_score < zero_score * 1.03:
         return 0.0
     return best_angle
 

@@ -155,6 +155,19 @@ def test_detector_skips_skew_preview_with_zero_rounded_height(monkeypatch):
     assert round(preview_height * min(1.0, 800.0 / preview_width)) == 0
 
 
+def test_detector_keeps_faint_horizontal_bar_when_skew_preview_loses_all_ink():
+    image = np.full((300, 3900), 255, dtype=np.uint8)
+    cv2.line(image, (100, 150), (3800, 150), 150, 1)
+    for x in (100, 3800):
+        cv2.line(image, (x, 125), (x, 175), 150, 1)
+
+    bars = detect_horizontal_scale_bars(image)
+
+    assert bars
+    assert bars[0].pixels == pytest.approx(3700)
+    assert bars[0].tick_support == 2
+
+
 def test_detector_skips_resize_when_scaled_crop_dimension_is_zero(monkeypatch):
     image = np.full((8, 100_000, 3), 255, dtype=np.uint8)
     monkeypatch.setattr(
