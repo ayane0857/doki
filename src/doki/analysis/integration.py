@@ -117,10 +117,17 @@ def compute_volumes(
     centroid_radius_px = centroid_x_px - axis_x
     pappus_px3 = 2.0 * math.pi * centroid_radius_px * area_px2
     diff_pct = abs(pappus_px3 - wall_px3) / wall_px3 * 100 if wall_px3 else 0.0
-    px_scale = mm_per_px if mm_per_px is not None else 1.0
+    px_scale = float(mm_per_px) if mm_per_px is not None else 1.0
     unit = "mm" if mm_per_px is not None else "px"
     volume_unit = "mm3" if mm_per_px is not None else "px3"
-    volume_scale = px_scale**3
+    # A finite scale can overflow when cubed or when applied to the vessel.
+    scale_error = "体積を計算できる範囲の正のスケールを指定してください。"
+    try:
+        volume_scale = px_scale**3
+    except OverflowError as exc:
+        raise ValueError(scale_error) from exc
+    if not 0 < volume_scale < math.inf:
+        raise ValueError(scale_error)
     length_scale = px_scale
     mouth_diameter = 2.0 * float(rin[0]) * length_scale
     max_diameter = 2.0 * float(np.max(rout)) * length_scale
@@ -140,11 +147,13 @@ def compute_volumes(
         "section_centroid_radius": centroid_radius_px * length_scale,
         "mm_per_px": mm_per_px,
     }
+    if any(isinstance(value, float) and not math.isfinite(value) for value in result.values()):
+        raise ValueError(scale_error)
     if mm_per_px is not None:
-        volume_ml = capacity_px3 * volume_scale / 1000.0
-        wall_ml = wall_px3 * volume_scale / 1000.0
-        outer_ml = outer_px3 * volume_scale / 1000.0
-        pappus_ml = pappus_px3 * volume_scale / 1000.0
+        volume_ml = result["capacity"] / 1000.0
+        wall_ml = result["wall_volume"] / 1000.0
+        outer_ml = result["outer_volume"] / 1000.0
+        pappus_ml = result["pappus_wall_volume"] / 1000.0
         result.update(
             {
                 "capacity_cm3": volume_ml,

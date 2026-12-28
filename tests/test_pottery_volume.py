@@ -210,6 +210,29 @@ def test_scale_conversion_is_cubic_and_reports_ml():
     assert result["capacity_ml"] == pytest.approx(result["capacity_cm3"])
 
 
+@pytest.mark.parametrize("scale", ["1e308", "1e102", "1e-110"])
+def test_cli_rejects_unrepresentable_volumes_before_output(tmp_path, scale, capsys):
+    path = tmp_path / "cylinder.png"
+    write_image(path, cylinder_shell())
+    destination = tmp_path / "result.json"
+    args = [str(path), "--scale-mm-per-px", scale, "--json-out", str(destination)]
+
+    assert main(args) == 2
+    assert "スケール" in capsys.readouterr().err
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize("scale", [0.0, -1.0, math.nan, math.inf])
+def test_volume_api_rejects_invalid_scale(scale):
+    gray = cv2.cvtColor(cylinder_shell(), cv2.COLOR_BGR2GRAY)
+    binary, _ = binarize_image(gray)
+    section = extract_section(binary, 180)
+    profiles = extract_profiles(section, 180)
+
+    with pytest.raises(ValueError, match="スケール"):
+        compute_volumes(profiles, section.mask, 180, mm_per_px=scale)
+
+
 @pytest.mark.parametrize(
     "source,option",
     [
