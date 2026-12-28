@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
+import tempfile
 import warnings
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
@@ -241,6 +244,23 @@ def validate_output_paths(params: AnalysisParams, scale_image: Path | None = Non
             protected.append(target)
     except (OSError, RuntimeError) as exc:
         raise ValueError(f"出力先を確認できません: {exc}") from exc
+
+
+def write_result_json(path: Path, result: AnalysisResult) -> None:
+    """Replace a result only after the complete JSON has been written and closed."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    staged = tempfile.NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, prefix=".doki-", suffix=".tmp", delete=False
+    )
+    temp_path = Path(staged.name)
+    try:
+        with staged:
+            json.dump(result, staged, ensure_ascii=False, indent=2, allow_nan=False)
+        temp_path.replace(path)
+    except BaseException:
+        with suppress(OSError):
+            temp_path.unlink(missing_ok=True)
+        raise
 
 
 def analyze_detailed(params: AnalysisParams) -> AnalysisOutput:

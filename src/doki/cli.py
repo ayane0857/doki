@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -32,6 +31,7 @@ from doki.analysis.pipeline import (
     AnalysisResult,
     analyze_detailed,
     resolve_scale,
+    write_result_json,
 )
 
 __all__ = [
@@ -204,10 +204,7 @@ def main(argv: list[str] | None = None) -> int:
         args, result, section_mode, all_warnings = analyze(argv)
         _print_result(result, section_mode, all_warnings)
         if args.json_out:
-            args.json_out.parent.mkdir(parents=True, exist_ok=True)
-            args.json_out.write_text(
-                json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
-            )
+            write_result_json(args.json_out, result)
             print(f"JSON: {args.json_out}")
         if args.debug_dir:
             print(f"デバッグ画像: {args.debug_dir}")

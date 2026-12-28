@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import os
 import subprocess
@@ -284,6 +285,35 @@ def test_bad_json_destination_preserves_existing_debug_images(tmp_path, obstruct
     assert main([str(path), "--json-out", str(destination), "--debug-dir", str(tmp_path)]) == 2
     assert overlay.read_bytes() == b"previous result"
     assert not (tmp_path / "section_mask.png").exists()
+
+
+def test_cli_writes_json_in_new_directory(tmp_path):
+    path = tmp_path / "土器.png"
+    write_image(path, cylinder_shell())
+    destination = tmp_path / "結果" / "cylinder.json"
+
+    assert main([str(path), "--json-out", str(destination)]) == 0
+    result = json.loads(destination.read_text(encoding="utf-8"))
+    assert result["input"] == str(path)
+    assert result["capacity"] > 0
+    assert list(destination.parent.iterdir()) == [destination]
+
+
+def test_failed_cli_json_replace_keeps_previous_result(tmp_path, monkeypatch):
+    path = tmp_path / "cylinder.png"
+    write_image(path, cylinder_shell())
+    destination = tmp_path / "cylinder.json"
+    destination.write_bytes(b"previous result")
+
+    def fail_replace(source, target):
+        assert source.parent == target.parent == tmp_path
+        assert json.loads(source.read_text(encoding="utf-8"))["input"] == str(path)
+        raise PermissionError("cannot replace file")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    assert main([str(path), "--json-out", str(destination)]) == 2
+    assert destination.read_bytes() == b"previous result"
+    assert set(tmp_path.iterdir()) == {path, destination}
 
 
 def test_analysis_params_preserve_baseline_numeric_results(tmp_path: Path):
