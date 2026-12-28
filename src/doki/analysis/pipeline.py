@@ -217,17 +217,28 @@ def validate_output_paths(params: AnalysisParams, scale_image: Path | None = Non
         outputs.extend(params.debug_dir / name for name in DEBUG_FILENAMES)
     if not outputs:
         return
-    protected = [params.input_path]
-    if scale_image is not None:
-        protected.append(scale_image)
     try:
+        protected = [params.input_path.resolve()]
+        if scale_image is not None:
+            protected.append(scale_image.resolve())
         for output in outputs:
+            target = output.resolve()
             for other in protected:
-                if output.resolve() == other.resolve() or (
-                    output.exists() and other.exists() and output.samefile(other)
+                # All entries must be files, so none can contain another entry.
+                if (
+                    target.is_relative_to(other)
+                    or other.is_relative_to(target)
+                    or (target.exists() and other.exists() and target.samefile(other))
                 ):
                     raise ValueError(f"出力先が入力画像または別の出力先と重複しています: {output}")
-            protected.append(output)
+            if target.is_dir():
+                raise ValueError(f"出力ファイルの場所にフォルダーがあります: {output}")
+            for parent in target.parents:
+                if parent.exists():
+                    if not parent.is_dir():
+                        raise ValueError(f"出力フォルダーの場所にファイルがあります: {parent}")
+                    break
+            protected.append(target)
     except (OSError, RuntimeError) as exc:
         raise ValueError(f"出力先を確認できません: {exc}") from exc
 

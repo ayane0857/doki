@@ -245,6 +245,47 @@ def test_output_aliases_are_checked_before_writing(tmp_path: Path):
     assert not debug_dir.exists()
 
 
+@pytest.mark.parametrize(
+    "json_name,debug_name",
+    [
+        ("out", "out"),
+        ("out", "out/debug"),
+        ("out/profiles.png/result.json", "out"),
+    ],
+)
+def test_cli_rejects_file_directory_collisions_before_writing(
+    tmp_path, json_name, debug_name, capsys
+):
+    path = tmp_path / "cylinder.png"
+    write_image(path, cylinder_shell())
+    args = [
+        str(path),
+        "--json-out", str(tmp_path / json_name),
+        "--debug-dir", str(tmp_path / debug_name),
+    ]
+    assert main(args) == 2
+    assert "重複" in capsys.readouterr().err
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("obstruction", ["directory", "parent_file"])
+def test_bad_json_destination_preserves_existing_debug_images(tmp_path, obstruction):
+    path = tmp_path / "cylinder.png"
+    write_image(path, cylinder_shell())
+    overlay = tmp_path / "detection_overlay.png"
+    overlay.write_bytes(b"previous result")
+    destination = tmp_path / "results"
+    if obstruction == "directory":
+        destination.mkdir()
+    else:
+        destination.write_bytes(b"file")
+        destination = destination / "result.json"
+
+    assert main([str(path), "--json-out", str(destination), "--debug-dir", str(tmp_path)]) == 2
+    assert overlay.read_bytes() == b"previous result"
+    assert not (tmp_path / "section_mask.png").exists()
+
+
 def test_analysis_params_preserve_baseline_numeric_results(tmp_path: Path):
     """The structured API retains the former integration's values within tight tolerance."""
     image_path = tmp_path / "cylinder.png"
