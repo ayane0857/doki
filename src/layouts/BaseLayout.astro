@@ -7,7 +7,7 @@ interface Props {
   title: string;
   description?: string;
 }
-const { title, description = "土器の実測図から満水容量と器壁体積を推定する Windows アプリ、Doki。" } = Astro.props;
+const { title, description = "土器の実測図から満水容量と器壁体積を推定する Windows アプリ、DOSSOK。" } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 ---
 
@@ -20,7 +20,7 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="canonical" href={canonical} />
-    <meta property="og:site_name" content="Doki" />
+    <meta property="og:site_name" content="DOSSOK" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />

@@ -1,6 +1,6 @@
-# Doki ウェブサイト
+# DOSSOK ウェブサイト
 
-土器の実測図から満水容量と器壁体積を推定する [Doki](https://github.com/ayane0857/doki/tree/master) の紹介サイトです。この `pages` ブランチでは Astro でトップページと日本語の操作ガイドを作成しています。
+土器の実測図から満水容量と器壁体積を推定する [DOSSOK](https://github.com/ayane0857/doki/tree/master) の紹介サイトです。この `pages` ブランチでは Astro でトップページと日本語の操作ガイドを作成しています。
 
 ## ローカルで確認する
 
@@ -40,4 +40,4 @@ pnpm exec astro preview --outDir .astro/site
 
 [土器のロゴ](public/favicon.svg) から書き出した [ICO ファイル](public/favicon.ico) を [Windows 版のアイコン](https://github.com/ayane0857/doki/blob/master/src/doki/gui/doki.ico) と共通で使っています。フォントとアイコンのライセンスは [THIRD_PARTY_LICENSES.txt](public/THIRD_PARTY_LICENSES.txt) に記載しています。
 
-[計算結果](src/assets/images/application.png) と [輪郭プレビュー](src/assets/images/contours.png) は Doki v0.1.13 のソースから起動した GUI で撮影しました。[実測図と目盛りのサンプル](https://github.com/ayane0857/doki/tree/v0.1.13/tests/fixtures) を使い、線長 436 px に対して実寸 100 mm を指定しています。
+[計算結果](src/assets/images/application.png) と [輪郭プレビュー](src/assets/images/contours.png) は v0.1.13 のソースから起動した GUI で撮影しました。[実測図と目盛りのサンプル](https://github.com/ayane0857/doki/tree/v0.1.13/tests/fixtures) を使い、線長 436 px に対して実寸 100 mm を指定しています。
