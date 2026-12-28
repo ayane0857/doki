@@ -10,6 +10,7 @@ import { releases, repository } from "../site";
       <a href="/document/install/">インストール</a>
       <a href={releases}>リリース履歴 <ArrowUpRight size={14} /></a>
       <a href={repository}>GitHub <ArrowUpRight size={14} /></a>
+      <a href="/privacy/">プライバシーポリシー</a>
     </nav>
   </div>
 </footer>
@@ -37,8 +38,11 @@ import { releases, repository } from "../site";
   p a { display: inline-block; margin-left: 1rem; }
   nav { gap: 1rem clamp(0.8rem, 3vw, 2rem); color: var(--text); }
 
-  @media (max-width: 42rem) {
+  @media (max-width: 54rem) {
     .shell { flex-direction: column-reverse; }
+    nav { justify-content: center; }
+  }
+  @media (max-width: 42rem) {
     footer { font-size: 0.79rem; }
   }
 </style>
