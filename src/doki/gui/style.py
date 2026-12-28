@@ -3,6 +3,8 @@
 from typing import Any
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPalette
+from PySide6.QtWidgets import QApplication
 
 FONT_UI = "'Yu Gothic UI', 'Meiryo UI', 'Noto Sans CJK JP', 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif"
 FONT_MONO = "'Cascadia Mono', Consolas, Menlo, 'DejaVu Sans Mono', monospace"
@@ -52,6 +54,8 @@ QTableWidget {{ background: {colors["surface"]}; border: 1px solid {colors["bord
 QHeaderView::section {{ background: {colors["bg"]}; border: 0; border-right: 1px solid {colors["border"]}; border-bottom: 1px solid {colors["border"]}; padding: 4px 8px; font-weight: 600; }}
 QTableCornerButton::section {{ background: {colors["bg"]}; border: 0; border-right: 1px solid {colors["border"]}; border-bottom: 1px solid {colors["border"]}; }}
 
+QMenuBar {{ background: {colors["bg"]}; }}
+QMenuBar::item:selected {{ background: {colors["hover"]}; }}
 QMenu {{ background: {colors["surface"]}; border: 1px solid {colors["border"]}; padding: 4px; }}
 QMenu::item {{ padding: 5px 20px; border-radius: 4px; }}
 QMenu::item:selected {{ background: {colors["selection"]}; color: {colors["text"]}; }}
@@ -98,10 +102,33 @@ DARK_STYLESHEET = build_stylesheet(DARK_COLORS)
 APP_STYLESHEET = LIGHT_STYLESHEET
 
 
+def _uses_dark_colors(theme: str, app: Any) -> bool:
+    return theme == "dark" or (
+        theme == "system" and app.styleHints().colorScheme() == Qt.ColorScheme.Dark
+    )
+
+
 def stylesheet_for_theme(theme: str, app: Any) -> str:
     """Return the stylesheet for a saved theme mode."""
-    if theme == "dark":
-        return DARK_STYLESHEET
-    if theme == "system" and app.styleHints().colorScheme() == Qt.ColorScheme.Dark:
-        return DARK_STYLESHEET
-    return LIGHT_STYLESHEET
+    return DARK_STYLESHEET if _uses_dark_colors(theme, app) else LIGHT_STYLESHEET
+
+
+def apply_theme(app: QApplication, theme: str) -> None:
+    """Keep native controls and styled widgets in sync on startup and theme changes."""
+    app.setProperty("pottery_theme_mode", theme)
+    colors = DARK_COLORS if _uses_dark_colors(theme, app) else LIGHT_COLORS
+    palette = app.palette()
+    role = QPalette.ColorRole
+    for target, key in (
+        (role.Window, "bg"), (role.WindowText, "text"),
+        (role.Base, "surface"), (role.AlternateBase, "bg"),
+        (role.Button, "bg"), (role.ButtonText, "text"),
+        (role.Text, "text"), (role.PlaceholderText, "muted"),
+        (role.Highlight, "selection"), (role.HighlightedText, "text"),
+        (role.Accent, "checkbox"), (role.Link, "accent"),
+    ):
+        palette.setColor(target, QColor(colors[key]))
+    for target in (role.Text, role.WindowText, role.ButtonText):
+        palette.setColor(QPalette.ColorGroup.Disabled, target, QColor(colors["disabled"]))
+    app.setPalette(palette)
+    app.setStyleSheet(stylesheet_for_theme(theme, app))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QActionGroup
 from PySide6.QtWidgets import (
     QApplication,
@@ -295,14 +295,13 @@ def _build_view_menu(self: MainWindow) -> None:
 
 
 def _set_theme(self: MainWindow, theme: str) -> None:
-    from doki.gui.style import stylesheet_for_theme
+    from doki.gui.style import apply_theme
 
     app = QApplication.instance()
     if not isinstance(app, QApplication):
         return
-    app.setProperty("pottery_theme_mode", theme)
-    app.setStyleSheet(stylesheet_for_theme(theme, app))
-    QSettings().setValue("theme_mode", theme)
+    apply_theme(app, theme)
+    self._settings.setValue("theme_mode", theme)
 
 
 def _path_row(self: MainWindow, edit: Any, callback: Any, kind: str) -> Any:

@@ -211,6 +211,32 @@ def test_notices_open_privacy_policy(qt_widget, monkeypatch, tmp_path, missing_l
     assert opened == ["https://doki.ayane0857.net/privacy/"]
 
 
+def test_switching_themes_updates_native_and_styled_controls(qt_widget, qt_app):
+    from types import SimpleNamespace
+
+    from PySide6.QtGui import QPalette
+
+    from doki.gui.style import DARK_COLORS, LIGHT_COLORS
+
+    previous = qt_app.property("pottery_theme_mode"), qt_app.palette(), qt_app.styleSheet()
+    window = MainWindow(None)
+    qt_widget(window)
+    saved = {}
+    window._settings = SimpleNamespace(setValue=saved.__setitem__)
+    try:
+        for theme, colors in (("dark", DARK_COLORS), ("light", LIGHT_COLORS)):
+            window.theme_actions[theme].trigger()
+            assert qt_app.property("pottery_theme_mode") == saved["theme_mode"] == theme
+            assert qt_app.palette().color(QPalette.ColorRole.Base).name() == colors["surface"]
+            assert qt_app.palette().color(QPalette.ColorRole.Link).name() == colors["accent"]
+            assert qt_app.palette().color(QPalette.ColorRole.Accent).name() == colors["checkbox"]
+            assert colors["bg"] in qt_app.styleSheet()
+    finally:
+        qt_app.setProperty("pottery_theme_mode", previous[0])
+        qt_app.setPalette(previous[1])
+        qt_app.setStyleSheet(previous[2])
+
+
 def test_advanced_settings_group_expands_and_collapses(qt_widget):
     from PySide6.QtWidgets import QGroupBox
 

@@ -242,7 +242,7 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
     logging.getLogger(__name__).info("Starting DOSSOK %s (%s)", build_version, build_commit[:12])
 
     from PySide6.QtCore import QSettings, Qt, QTimer
-    from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPalette, QPixmap
+    from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
     from PySide6.QtWidgets import QApplication, QMessageBox, QSplashScreen
 
     instance = QApplication.instance()
@@ -280,7 +280,7 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
     )
     app.processEvents()
 
-    from doki.gui.style import DARK_COLORS, LIGHT_COLORS, stylesheet_for_theme
+    from doki.gui.style import apply_theme
 
     app.setStyle("Fusion")
     settings = QSettings()
@@ -294,23 +294,14 @@ def launch_gui(initial_image: str | Path | None = None) -> int:
             if settings.contains("dark_mode")
             else "system"
         )
-    app.setProperty("pottery_theme_mode", theme)
 
-    def apply_theme() -> None:
-        current_theme = app.property("pottery_theme_mode") or "system"
-        uses_dark_palette = current_theme == "dark" or (
-            current_theme == "system"
-            and app.styleHints().colorScheme() == Qt.ColorScheme.Dark
-        )
-        colors = DARK_COLORS if uses_dark_palette else LIGHT_COLORS
-        palette = app.palette()
-        palette.setColor(QPalette.ColorRole.Accent, QColor(colors["checkbox"]))
-        palette.setColor(QPalette.ColorRole.Link, QColor(colors["accent"]))
-        app.setPalette(palette)
-        app.setStyleSheet(stylesheet_for_theme(current_theme, app))
+    apply_theme(app, str(theme))
 
-    apply_theme()
-    app.styleHints().colorSchemeChanged.connect(apply_theme)
+    def refresh_system_theme() -> None:
+        if app.property("pottery_theme_mode") == "system":
+            apply_theme(app, "system")
+
+    app.styleHints().colorSchemeChanged.connect(refresh_system_theme)
 
     splash.showMessage(
         "メインウィンドウを準備しています…",
