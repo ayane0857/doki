@@ -17,6 +17,7 @@ from PIL import ExifTags, Image
 
 from doki.api import (
     AnalysisParams,
+    Profiles,
     analyze_detailed,
     apply_profile_overrides,
     binarize_image,
@@ -231,6 +232,24 @@ def test_volume_api_rejects_invalid_scale(scale):
 
     with pytest.raises(ValueError, match="スケール"):
         compute_volumes(profiles, section.mask, 180, mm_per_px=scale)
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.int16])
+def test_volume_api_integrates_integer_pixel_coordinates_without_overflow(dtype):
+    profiles = Profiles(
+        y_px=np.array([0, 10], dtype=dtype),
+        r_in_px=np.array([200, 200], dtype=dtype),
+        r_out_px=np.array([210, 210], dtype=dtype),
+        top_y_px=0.0,
+        bottom_y_px=10.0,
+        liquid_y_px=0.0,
+    )
+    result = compute_volumes(profiles, np.zeros((11, 211), dtype=np.uint8), 0)
+
+    assert result["capacity"] == pytest.approx(math.pi * 200**2 * 10)
+    assert result["outer_volume"] == pytest.approx(math.pi * 210**2 * 10)
+    assert result["wall_volume"] == pytest.approx(math.pi * (210**2 - 200**2) * 10)
+    assert result["pappus_difference_percent"] == pytest.approx(0, abs=1e-12)
 
 
 @pytest.mark.parametrize(

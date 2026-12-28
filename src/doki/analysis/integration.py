@@ -94,9 +94,10 @@ def compute_volumes(
     section_mode: str = "filled",
 ) -> VolumeResult:
     """Integrate capacity and wall volume; cross-check wall volume using Pappus."""
-    y = profiles.y_px
-    rin = profiles.r_in_px
-    rout = profiles.r_out_px
+    # NumPy otherwise squares and accumulates integer pixel arrays in their original dtype.
+    y = np.asarray(profiles.y_px, dtype=float)
+    rin = np.asarray(profiles.r_in_px, dtype=float)
+    rout = np.asarray(profiles.r_out_px, dtype=float)
     level = profiles.liquid_y_px
     start_index = int(np.searchsorted(y, level, side="left"))
     y_fill = y[start_index:]
