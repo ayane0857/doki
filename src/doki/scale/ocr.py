@@ -18,9 +18,10 @@ from doki.scale.models import ScaleTextCandidate
 
 # A number directly followed by a unit. Whitespace is only allowed between the
 # number and its unit, so "0 5 10cm" reads as 10 cm (not 510 cm).
+# Reject powers and rates such as mm/px, which are not physical bar lengths.
 _SCALE_TEXT = re.compile(
     r"(?<![\d.,])([+-]?\s*[0-9oil|]+(?:[.,][0-9oil|]+)?)\s*(mm|cm|m)"
-    r"(?![a-z0-9]|\s*\^)",
+    r"(?![a-z0-9]|\s*[/\u2044\u2215^])",
     re.IGNORECASE,
 )
 _UNIT_TO_MM = {"mm": 1.0, "cm": 10.0, "m": 1000.0}

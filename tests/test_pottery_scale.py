@@ -43,6 +43,7 @@ def _raw_rail(
         ("1Ocm", (10.0, "cm", 100.0)),
         ("1,5 cm", (1.5, "cm", 15.0)),
         ("0 5 10cm", (10.0, "cm", 100.0)),
+        ("10 cm (0.5 mm/px)", (10.0, "cm", 100.0)),
     ],
 )
 def test_parse_metric_length_and_convert_to_mm(text, expected):
@@ -52,7 +53,7 @@ def test_parse_metric_length_and_convert_to_mm(text, expected):
 @pytest.mark.parametrize(
     "text",
     ["10", "0 cm", "lOcm", "aim", "il m", "10cmx", "10 cm²", "10 cm³", "10㎤",
-     "10mm2", "10 m^2", "1 cm ³"],
+     "10mm2", "10 m^2", "1 cm ³", "0.5 mm/px", "0.5 ㎜ ／ px", "10 m/s", "1 mm⁄px"],
 )
 def test_parse_metric_length_rejects_invalid_or_ambiguous_text(text):
     assert parse_metric_length(text) is None
