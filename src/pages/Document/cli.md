@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/MarkdownLayout.astro
-title: コマンドラインで使う
-description: CLI 版でバッチ処理するための実行例とオプションです。
+title: コマンドライン（CLI）で実測図を解析する
+description: DOSSOK の CLI 版で土器の実測図をバッチ処理するための実行例です。スケールの指定、計算結果の JSON 出力、輪郭の確認画像の保存方法を説明します。
 ---
 
 CLI 版は GUI を開かずに、画像を解析して結果を出力します。

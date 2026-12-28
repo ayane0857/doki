@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/MarkdownLayout.astro
-title: インストール
-description: Windows 版のインストール方法と、更新の仕組みです。
+title: Windows 版のインストールと更新
+description: DOSSOK の安定版と先行版のダウンロード先、Windows へのインストール手順、自動更新の設定方法をまとめました。
 ---
 
 Windows 10 / 11（64 ビット）向けに、Python を入れずに使えるインストーラーを用意しています。

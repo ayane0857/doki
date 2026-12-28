@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/MarkdownLayout.astro
 title: ドキュメント
-description: DOSSOK で土器の実測図を読み込み、満水容量と器壁体積を求める方法を紹介します。
+description: DOSSOK で土器の実測図から満水容量と器壁体積を求めるための操作ガイドです。実測図の準備から、スケールの設定、輪郭の補正、計算結果の確認までを説明します。
 ---
 
 <dl class="doc-guide-links">

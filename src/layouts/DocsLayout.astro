@@ -32,9 +32,24 @@ const pages = sidebar.flatMap(({ items }) => items);
 const index = pages.findIndex(({ href }) => href === path);
 const previous = pages[index - 1];
 const next = pages[index + 1];
+
+const breadcrumbs = [
+  { name: "DOSSOK", href: "/" },
+  { name: "ドキュメント", href: root },
+];
+if (path !== root) breadcrumbs.push({ name: title, href: path });
+const structuredData = {
+  "@type": "BreadcrumbList",
+  itemListElement: breadcrumbs.map(({ name, href }, i) => ({
+    "@type": "ListItem",
+    position: i + 1,
+    name,
+    item: new URL(href, Astro.site).href,
+  })),
+};
 ---
 
-<BaseLayout title={`${title} | DOSSOK`} description={description}>
+<BaseLayout title={`${title} | DOSSOK`} description={description} structuredData={structuredData}>
   <div class="shell docs">
     <aside>
       <details open>

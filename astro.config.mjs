@@ -1,5 +1,6 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
+import sitemap from '@astrojs/sitemap';
 
 import tailwindcss from '@tailwindcss/vite';
 
@@ -15,5 +16,5 @@ export default defineConfig({
     '/Document/mnt_user-data_outputs_doki_src_pages_Document_index': '/Document/'
   },
   devToolbar: { enabled: false },
-  integrations: [icon({ include: { mdi: ['github'] } })]
+  integrations: [icon({ include: { mdi: ['github'] } }), sitemap()]
 });

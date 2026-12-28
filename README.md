@@ -30,6 +30,8 @@ pnpm exec astro preview --outDir .astro/site
 
 `pages` ブランチへのプッシュで [GitHub Pages のワークフロー](.github/workflows/deploy.yml) が実行されます。
 
+ビルド時に `@astrojs/sitemap` が `/sitemap-index.xml` と `/sitemap-0.xml` を生成します。[robots.txt](src/pages/robots.txt.ts) と各ページの `<head>` からサイトマップを参照できます。公開 URL は [astro.config.mjs](astro.config.mjs) の `site` で設定します。
+
 ## 編集箇所
 
 - [トップページ](src/pages/index.astro)

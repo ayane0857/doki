@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/MarkdownLayout.astro
-title: GUI の使い方
-description: 実測図を読み込んで、体積を計算し、Excel にコピーするまでの流れです。
+title: GUI で土器の容量と体積を計算する
+description: サンプルの実測図を使って、DOSSOK で土器の満水容量と器壁体積を計算します。スケールの設定から Excel への貼り付けまで、画面に沿って操作を試せます。
 ---
 
 [インストール](/Document/install/)後、スタートメニューから起動します。配布フォルダーから使う場合は `PotteryVolume_gui.exe`、ソースから使う場合は `python src/pottery_volume_gui.pyw` を実行してください。

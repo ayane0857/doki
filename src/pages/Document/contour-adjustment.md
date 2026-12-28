@@ -1,7 +1,7 @@
 ---
 layout: ../../layouts/MarkdownLayout.astro
-title: 輪郭の手動補正
-description: 自動検出した内面・外面の輪郭を、元の実測図に合わせて調整します。
+title: 土器の輪郭を手動で補正する
+description: DOSSOK が検出した土器の輪郭を実測図に合わせて補正します。内面と外面の点を動かしたり、半径を数値で指定したりして再計算できます。
 ---
 
 ## 補正画面を開く

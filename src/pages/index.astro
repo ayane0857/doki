@@ -9,8 +9,9 @@ import { installer } from "../site";
 ---
 
 <BaseLayout
-  title="DOSSOK | 土器の実測図から容量と体積を推定"
-  description="土器の実測図から満水容量と器壁体積を求める Windows アプリです。輪郭と回転軸の自動検出、手動補正、Excel へのコピーに対応しています。"
+  title="DOSSOK | 土器の実測図から満水容量と器壁体積を推定"
+  description="DOSSOK は、土器の実測図から満水容量と器壁体積を計算する Windows アプリです。輪郭と回転軸を自動で検出し、必要に応じて手動で補正できます。計算結果は Excel に貼り付けられます。"
+  structuredData={{ "@type": "WebSite", name: "DOSSOK", url: Astro.site, inLanguage: "ja" }}
 >
   <main class="shell">
     <section class="intro" aria-labelledby="title">
@@ -35,10 +36,24 @@ import { installer } from "../site";
 
       <figure aria-label="サンプルの実測図を DOSSOK で解析した例">
         <a class="results" href={results.src} target="_blank" rel="noopener" aria-label="計算結果の画面を拡大する（新しいタブ）">
-          <Image src={results} alt="DOSSOK の計算結果。内腔容量は 1165.28 mL、器壁体積は 348.88 mL" loading="eager" quality={94} />
+          <Image
+            src={results}
+            alt="DOSSOK の計算結果。内腔容量は 1165.28 mL、器壁体積は 348.88 mL"
+            widths={[480, 720, 1080, 1280, results.width]}
+            sizes="(max-width: 52rem) min(83vw, 33.5rem), min(46vw, 601px)"
+            priority
+            quality={94}
+          />
         </a>
         <a class="contours" href={contours.src} target="_blank" rel="noopener" aria-label="輪郭確認の画面を拡大する（新しいタブ）">
-          <Image src={contours} alt="実測図に回転軸、液面、内側と外側の輪郭を重ねたプレビュー" loading="eager" quality={94} />
+          <Image
+            src={contours}
+            alt="実測図に回転軸、液面、内側と外側の輪郭を重ねたプレビュー"
+            widths={[240, 360, 540, 720, contours.width]}
+            sizes="(max-width: 52rem) min(46vw, 18.4rem), min(25vw, 330px)"
+            loading="eager"
+            quality={94}
+          />
         </a>
       </figure>
     </section>
