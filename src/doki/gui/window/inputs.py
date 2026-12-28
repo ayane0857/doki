@@ -147,6 +147,13 @@ def _scale_input_changed(self: MainWindow, _text: str) -> None:
     self.pair_generation += 1
 
 
+def _scale_settings_changed(self: MainWindow) -> None:
+    # Keep pending detections available for review without replacing a newer calibration.
+    self._auto_apply_scale = False
+    self._auto_apply_pair_scale = False
+    self._analysis_settings_changed()
+
+
 def _current_scale_path(self: MainWindow) -> Path | None:
     raw_path = self.scale_image_edit.text().strip().strip('"')
     if not raw_path:
@@ -162,6 +169,8 @@ def _start_pair_worker(self: MainWindow, paths: tuple[Path, Path]) -> None:
         )
         return
     self.status.setText("2枚の画像を判別しています…")
+    self._auto_apply_pair_scale = True
+    self.scale_generation += 1
     self._start_background_worker(PairWorker(paths, self.pair_generation), "pair")
 
 
@@ -173,7 +182,7 @@ def _pair_finished(self: MainWindow, payload: PairFinished) -> None:
     pottery, scale, labels, bars = result
     self.image_edit.setText(str(pottery))
     self.scale_image_edit.setText(str(scale))
-    self._apply_scale_result(labels, bars, scale)
+    self._apply_scale_result(labels, bars, scale, auto_apply=self._auto_apply_pair_scale)
 
 
 def _pair_failed(self: MainWindow, payload: WorkerFailed) -> None:
@@ -192,10 +201,10 @@ def auto_scale(self: MainWindow) -> None:
         )
         return
     if self.scale_thread is not None:
-        self.scale_generation += 1
         self.status.setText("目盛りの解析が完了するまでお待ちください。")
         return
     self.scale_generation += 1
+    self._auto_apply_scale = True
     self.auto_scale_button.setEnabled(False)
     self.status.setText("目盛り画像を解析しています…")
     self._start_background_worker(ScaleWorker(path, self.scale_generation), "scale")
@@ -217,7 +226,7 @@ def _scale_finished(self: MainWindow, payload: ScaleFinished) -> None:
             "目盛り画像が変更されたため、古い解析結果を破棄しました。必要なら自動設定を再実行してください。"
         )
         return
-    self._apply_scale_result(labels, bars, path)
+    self._apply_scale_result(labels, bars, path, auto_apply=self._auto_apply_scale)
 
 
 def _scale_failed(self: MainWindow, payload: WorkerFailed) -> None:
@@ -245,23 +254,27 @@ def _apply_scale_result(
     labels: list[ScaleTextCandidate],
     bars: list[ScaleBarCandidate],
     path: Path,
+    *,
+    auto_apply: bool = True,
 ) -> None:
     self.scale_labels = labels
     self.scale_bars = bars
     self.scale_detection_path = path.resolve()
+    if not auto_apply:
+        self.status.setText(
+            "解析中に変更したスケール設定を維持しました。"
+            "検出結果は「目盛りを確認・手動修正…」で確認できます。"
+        )
+        return
     match = find_confident_scale_match(labels, bars)
-    self.scale_applied_path = path.resolve()
-    self.scale_applied_label = match[0] if match is not None else None
-    self.scale_applied_bar = match[1] if match is not None else None
-    self.scale_applied_points = (
-        ((match[1].x1, match[1].y1), (match[1].x2, match[1].y2))
-        if match is not None
-        else None
-    )
     label = labels[0] if labels else None
     bar = bars[0] if bars else None
     if match is not None:
         label, bar = match
+        self.scale_applied_path = self.scale_detection_path
+        self.scale_applied_label = label
+        self.scale_applied_bar = bar
+        self.scale_applied_points = ((bar.x1, bar.y1), (bar.x2, bar.y2))
         self.known_mm_edit.setText(f"{label.length_mm:.12g}")
         self.bar_px_edit.setText(f"{bar.pixels:.2f}")
         self.scale_mode.setCurrentText("スケール線の px と mm")
@@ -305,6 +318,7 @@ def measure_scale(self: MainWindow) -> None:
         )
         return
     try:
+        generation = self.scale_generation
         detection_path_snapshot = self.scale_detection_path
         labels_reference = self.scale_labels
         bars_reference = self.scale_bars
@@ -343,7 +357,8 @@ def measure_scale(self: MainWindow) -> None:
             dialog.deleteLater()
             return
         detection_state_unchanged = (
-            self.scale_detection_path == detection_path_snapshot
+            self.scale_generation == generation
+            and self.scale_detection_path == detection_path_snapshot
             and self.scale_labels is labels_reference
             and self.scale_bars is bars_reference
             and tuple(self.scale_labels) == labels_snapshot
@@ -355,6 +370,7 @@ def measure_scale(self: MainWindow) -> None:
         )
         if not detection_state_unchanged:
             dialog.deleteLater()
+            self.status.setText("画像または検出結果が変更されたため、目盛りの手動補正を破棄しました。")
             return
 
         confirmed_length_mm = dialog.length_mm
@@ -386,6 +402,7 @@ def measure_scale(self: MainWindow) -> None:
         self.scale_applied_points = line_points
         dialog.deleteLater()
         self.scale_generation += 1
+        self._auto_apply_pair_scale = False
         self.direct_edit.setText(f"{mm_per_px:.10g}")
         self.bar_px_edit.setText(f"{line_pixels:.2f}")
         self.scale_mode.setCurrentText("mm/px を直接指定")

@@ -115,6 +115,8 @@ class MainWindow(QMainWindow):
         self.analysis_generation = 0
         self.scale_generation = 0
         self.pair_generation = 0
+        self._auto_apply_scale = True
+        self._auto_apply_pair_scale = True
         self.scale_labels: list[ScaleTextCandidate] = []
         self.scale_bars: list[ScaleBarCandidate] = []
         self.scale_applied_label: ScaleTextCandidate | None = None
@@ -164,6 +166,7 @@ class MainWindow(QMainWindow):
     _clear_background_worker = _inputs._clear_background_worker
     _analysis_input_changed = _inputs._analysis_input_changed
     _analysis_settings_changed = _inputs._analysis_settings_changed
+    _scale_settings_changed = _inputs._scale_settings_changed
     _scale_input_changed = _inputs._scale_input_changed
     _current_scale_path = _inputs._current_scale_path
     _start_pair_worker = _inputs._start_pair_worker

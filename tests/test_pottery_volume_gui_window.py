@@ -732,6 +732,65 @@ def test_profile_edit_discards_stale_dialog_results(
     assert window.axis_edit.text() == "30.00"
 
 
+@pytest.mark.parametrize("pair", [False, True])
+@pytest.mark.parametrize("edit", ["mode", "value", "unrelated"])
+def test_pending_ocr_respects_newer_scale_input(pair, edit, qt_widget, monkeypatch):
+    from doki.gui.workers import PairFinished, ScaleFinished
+    from doki.scale.models import ScaleBarCandidate, ScaleTextCandidate
+
+    image = Path(__file__).parent / "fixtures/pottery_image.png"
+    scale = image.with_name("scale_image.png")
+    window = MainWindow(None)
+    qt_widget(window)
+    window.scale_mode.setCurrentText("mm/px を直接指定")
+    window.direct_edit.setText("0.4")
+    started = []
+    monkeypatch.setattr(window, "_start_background_worker", lambda worker, kind: started.append(worker))
+    if pair:
+        window._start_pair_worker((scale, image))
+    else:
+        window.scale_image_edit.setText(str(scale))
+        window.auto_scale()
+
+    if edit == "mode":
+        window.scale_mode.setCurrentIndex(0)
+    elif edit == "value":
+        window.direct_edit.setText("0.75")
+    else:
+        window.axis_edit.setText("123")
+
+    labels = [ScaleTextCandidate("10cm", 10, "cm", 100, 0.99, (260, 50, 300, 70))]
+    bars = [ScaleBarCandidate(20, 60, 220, 60, 0.95, 1)]
+    generation = started[0].generation
+    if pair:
+        window._pair_finished(PairFinished(generation, (scale, image), (image, scale, labels, bars)))
+        assert window.image_edit.text() == str(image)
+    else:
+        window._scale_finished(ScaleFinished(generation, scale, labels, bars))
+    assert window.scale_image_edit.text() == str(scale)
+    assert window.scale_labels == labels and window.scale_bars == bars
+    if edit == "unrelated":
+        assert window.scale_mode.currentText() == "スケール線の px と mm"
+        assert window.known_mm_edit.text() == "100"
+    else:
+        assert "維持" in window.status.text()
+        assert window.scale_mode.currentIndex() == (0 if edit == "mode" else 1)
+        assert window.direct_edit.text() == ("0.75" if edit == "value" else "0.4")
+        assert not window.known_mm_edit.text()
+
+
+def test_ambiguous_detection_keeps_confirmed_manual_points(qt_widget):
+    path = Path(__file__).parent / "fixtures/scale_image.png"
+    window = MainWindow(path)
+    qt_widget(window)
+    points = ((10.0, 90.0), (210.0, 90.0))
+    window.scale_applied_path = path.resolve()
+    window.scale_applied_points = points
+    window._apply_scale_result([], [], path)
+    assert window.scale_applied_points == points
+    assert window.scale_applied_path == path.resolve()
+
+
 def test_scale_auto_apply_uses_the_confident_label_for_the_selected_bar(tmp_path: Path, qt_widget):
     from doki.scale.calibration import (
         ScaleBarCandidate,
