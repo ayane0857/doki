@@ -70,7 +70,8 @@ class ProfileEditorDialog(QDialog):
         self.add_points_button.setCheckable(True)
         self.add_points_button.setToolTip("クリックした位置から軸までの距離を輪郭半径にします。")
         self.undo_button = QPushButton("元に戻す (Ctrl+Z)")
-        self.undo_button.setEnabled(False)
+        self.redo_button = QPushButton("やり直す (Ctrl+Y)")
+        self._update_history_buttons()
         self.denoise_button = QPushButton("ノイズ除去後の画像を表示")
         self.denoise_button.setCheckable(True)
         self.denoise_button.setToolTip(
@@ -117,12 +118,16 @@ class ProfileEditorDialog(QDialog):
         layout.addLayout(body, 1)
         self.add_points_button.toggled.connect(self._toggle_add_points)
         self.undo_button.clicked.connect(self._undo)
+        self.redo_button.clicked.connect(self._redo)
         self.denoise_button.toggled.connect(self._toggle_denoised)
         self.auto_profile_button.clicked.connect(self._generate_automatic_profiles)
         self.surface_combo.currentIndexChanged.connect(self._surface_changed)
         # セル編集中は QLineEdit 側の Ctrl+Z（文字入力の取り消し）が優先される
         self._undo_shortcut = QShortcut(QKeySequence.StandardKey.Undo, self)
         self._undo_shortcut.activated.connect(self._undo)
+        self._redo_shortcut = QShortcut(self)
+        self._redo_shortcut.setKeys([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        self._redo_shortcut.activated.connect(self._redo)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
@@ -132,21 +137,32 @@ class ProfileEditorDialog(QDialog):
         buttons.rejected.connect(self.reject)
         actions = QHBoxLayout()
         actions.addWidget(self.undo_button)
+        actions.addWidget(self.redo_button)
         actions.addStretch()
         actions.addWidget(buttons)
         layout.addLayout(actions)
 
     def _commit(self) -> None:
         self._history.commit(self)
+        self._update_history_buttons()
+
+    def _update_history_buttons(self) -> None:
         self.undo_button.setEnabled(self._history.can_undo)
+        self.redo_button.setEnabled(self._history.can_redo)
 
     def _undo(self) -> None:
+        self._restore_history(self._history.undo)
+
+    def _redo(self) -> None:
+        self._restore_history(self._history.redo)
+
+    def _restore_history(self, restore: Callable[[ProfileEditorDialog], bool]) -> None:
         if self.canvas.active_point is not None or self.canvas._dragging_axis:
             return
-        if self._history.undo(self):
+        if restore(self):
             self.canvas.set_axis_x(self.axis_x)
             self._refresh_profiles()
-            self.undo_button.setEnabled(self._history.can_undo)
+            self._update_history_buttons()
 
     # ---- 画像表示 ----
 

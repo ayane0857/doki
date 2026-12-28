@@ -82,6 +82,35 @@ def test_editor_fits_a_small_display_with_all_controls_visible(editor, qt_app):
     assert not editor.table.geometry().intersects(editor.canvas.geometry())
 
 
+def test_redo_restores_added_point_and_new_edits_discard_redo(editor, qt_app):
+    editor.show()
+    qt_app.processEvents()
+    assert not editor.redo_button.isEnabled()
+    editor._add_control_point(26.0, 30.0, True)
+    editor.table.item(2, 2).setText("45")
+
+    editor.undo_button.click()
+    assert editor.canvas.preview.r_out_px[6] == 40
+    assert editor.redo_button.isEnabled()
+    editor.undo_button.click()
+    assert not editor.undo_button.isEnabled()
+    assert editor.table.rowCount() == 40
+
+    QTest.keyClick(editor, Qt.Key.Key_Y, Qt.KeyboardModifier.ControlModifier)
+    assert editor.table.rowCount() == 41
+    assert editor.table.item(2, 1).text() == "30.00"
+    editor.redo_button.click()
+    assert editor.canvas.preview.r_out_px[6] == 45
+    assert not editor.redo_button.isEnabled()
+
+    editor.undo_button.click()
+    editor.table.item(2, 2).setText("43")
+    assert not editor.redo_button.isEnabled()
+    editor.accept()
+    assert editor.corrected_profiles.r_in_px[6] == 30
+    assert editor.corrected_profiles.r_out_px[6] == 43
+
+
 def test_rotation_axis_can_be_dragged_and_undone(qt_app: QApplication) -> None:
     image = np.full((100, 100), 255, dtype=np.uint8)
     y_px = np.arange(20.0, 81.0)
@@ -110,6 +139,10 @@ def test_rotation_axis_can_be_dragged_and_undone(qt_app: QApplication) -> None:
     dialog._undo()
     assert dialog.axis_x == pytest.approx(30.0)
     assert canvas.axis_x == pytest.approx(30.0)
+    dialog.redo_button.click()
+    assert dialog.axis_x == pytest.approx(40.0)
+    assert canvas.axis_x == pytest.approx(40.0)
+    assert not dialog.redo_button.isEnabled()
     dialog.close()
 
 
@@ -224,6 +257,10 @@ def test_auto_profile_button_replaces_edits_and_can_be_undone(
     assert dialog.baseline_inner[0] == pytest.approx(8.0)
     assert dialog.inner_values[0] == pytest.approx(10.0)
     assert dialog.canvas.preview.r_in_px[0] == pytest.approx(10.0)
+    dialog.redo_button.click()
+    assert dialog.baseline_inner[0] == pytest.approx(6.0)
+    assert dialog.canvas.preview.r_in_px[0] == pytest.approx(6.0)
+    assert generated_axes == [30.0]
     dialog.close()
 
 

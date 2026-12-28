@@ -1,4 +1,4 @@
-"""Undo snapshots for the contour editor, independent of its Qt widgets."""
+"""Undo and redo snapshots for the contour editor, independent of its Qt widgets."""
 
 from __future__ import annotations
 
@@ -67,14 +67,20 @@ class ProfileEditorHistory:
     def __init__(self, editor: ProfileEditorDialog) -> None:
         self._last = _EditorSnapshot.capture(editor)
         self._undo: list[_EditorSnapshot] = []
+        self._redo: list[_EditorSnapshot] = []
 
     @property
     def can_undo(self) -> bool:
         return bool(self._undo)
 
+    @property
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
     def commit(self, editor: ProfileEditorDialog) -> None:
         current = _EditorSnapshot.capture(editor)
         if not current.matches(self._last):
+            self._redo.clear()
             self._undo.append(self._last)
             if len(self._undo) > _MAX_UNDO:
                 del self._undo[0]
@@ -83,6 +89,15 @@ class ProfileEditorHistory:
     def undo(self, editor: ProfileEditorDialog) -> bool:
         if not self._undo:
             return False
+        self._redo.append(self._last)
         self._last = self._undo.pop()
+        self._last.restore(editor)
+        return True
+
+    def redo(self, editor: ProfileEditorDialog) -> bool:
+        if not self._redo:
+            return False
+        self._undo.append(self._last)
+        self._last = self._redo.pop()
         self._last.restore(editor)
         return True
