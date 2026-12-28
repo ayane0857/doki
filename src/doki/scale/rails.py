@@ -8,22 +8,28 @@ import cv2
 import numpy as np
 
 
+def _line_morphology(
+    mask: np.ndarray, size: tuple[int, int], *, close: bool = False
+) -> np.ndarray:
+    """Open or close strokes without shifting them for even-sized kernels."""
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, size)
+    first, second = (cv2.dilate, cv2.erode) if close else (cv2.erode, cv2.dilate)
+    # OpenCV's default anchor is size // 2. Reflect it for the second pass
+    # so that the two half-pixel offsets cancel instead of adding a pixel.
+    anchor = ((size[0] - 1) // 2, (size[1] - 1) // 2)
+    return second(first(mask, kernel), kernel, anchor=anchor)
+
+
 def _find_rails(
     mask: np.ndarray, min_length: int
 ) -> list[tuple[float, float, float, float, float]]:
     """Return (x1, x2, y, thickness, continuity) for long horizontal strokes/bars."""
     height, width = mask.shape[:2]
     gap = max(4, int(round(width * 0.01)))
-    closed = cv2.morphologyEx(
-        mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (gap, 1))
-    )
+    closed = _line_morphology(mask, (gap, 1), close=True)
     # A 1-row opening removes ticks, text and vertical clutter, and leaves
     # rails; outlined/checkered bars stay as one connected ladder shape.
-    opened = cv2.morphologyEx(
-        closed,
-        cv2.MORPH_OPEN,
-        cv2.getStructuringElement(cv2.MORPH_RECT, (min_length, 1)),
-    )
+    opened = _line_morphology(closed, (min_length, 1))
     count, _, stats, _ = cv2.connectedComponentsWithStats(opened, connectivity=8)
     near_rows = cv2.dilate(mask, np.ones((3, 1), np.uint8))
     found: list[tuple[float, float, float, float, float]] = []
@@ -135,9 +141,7 @@ def _find_ticks(mask: np.ndarray) -> list[tuple[float, float, float]]:
     """Return (x_center, y_top, y_bottom) of short vertical strokes."""
     height, width = mask.shape[:2]
     kernel_h = max(8, min(80, height // 30))
-    vertical = cv2.morphologyEx(
-        mask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, kernel_h))
-    )
+    vertical = _line_morphology(mask, (1, kernel_h))
     count, _, stats, centroids = cv2.connectedComponentsWithStats(
         vertical, connectivity=8
     )

@@ -85,6 +85,27 @@ def test_detect_horizontal_scale_bars_and_endpoint_ticks():
     assert bars[0].pixels == pytest.approx(200, abs=4)
 
 
+@pytest.mark.parametrize("tick_x", [20, 220])
+def test_one_tick_bar_preserves_both_endpoints_and_calibration(tick_x):
+    image = np.full((120, 240), 255, dtype=np.uint8)
+    cv2.line(image, (20, 60), (220, 60), 0, 1)
+    cv2.line(image, (tick_x, 50), (tick_x, 70), 0, 1)
+    label = ScaleTextCandidate("10cm", 10, "cm", 100, 0.99, (20, 25, 60, 45))
+
+    bars = detect_horizontal_scale_bars(image, labels=[label])
+
+    assert find_confident_scale_match([label], bars) == (label, bars[0])
+    assert (bars[0].x1, bars[0].x2) == pytest.approx((20, 220))
+    assert label.length_mm / bars[0].pixels == pytest.approx(0.5)
+
+
+def test_tick_detection_preserves_vertical_extent():
+    mask = np.zeros((120, 240), dtype=np.uint8)
+    cv2.line(mask, (20, 50), (20, 70), 255, 1)
+
+    assert scale_rails._find_ticks(mask) == [(20.0, 50.0, 70.0)]
+
+
 @pytest.mark.parametrize("connector_xs", [(), (20,), (120,), (220,), (20, 220)])
 def test_stack_rails_merges_only_with_connecting_strokes(connector_xs):
     mask = np.zeros((60, 240), dtype=np.uint8)
