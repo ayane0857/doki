@@ -132,7 +132,13 @@ def test_packaged_gui_exports_user_files_and_accepts_drops(tmp_path, qt_widget, 
     copied = []
     monkeypatch.setattr(QApplication, "clipboard", lambda: SimpleNamespace(setText=copied.append))
     window._copy_text_summary()
-    assert copied == [window.details_label.text()]
+    assert len(copied) == 1
+    assert copied[0].splitlines() == [
+        f"画像ファイル: {image.name}",
+        f"内腔容量: {window.capacity_label.text()}",
+        f"器壁体積: {window.wall_label.text()}",
+        *window.details_label.text().splitlines(),
+    ]
     assert not list(install.iterdir())
 
 

@@ -261,7 +261,13 @@ def _copy_last_info(
 def _copy_text_summary(self: MainWindow) -> None:
     if self.last_info is None:
         return
-    QApplication.clipboard().setText(self.details_label.text())
+    lines = [
+        f"画像ファイル: {self.last_info['image_name']}",
+        f"内腔容量: {self.capacity_label.text()}",
+        f"器壁体積: {self.wall_label.text()}",
+        self.details_label.text(),
+    ]
+    QApplication.clipboard().setText("\n".join(lines))
 
 
 def edit_profiles(self: MainWindow) -> None:
