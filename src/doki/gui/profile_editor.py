@@ -48,27 +48,27 @@ class ProfileEditorDialog(QDialog):
         """
         super().__init__(parent)
         self.setWindowTitle("断面輪郭を画像上で手動補正")
-        self.resize(1180, 720)
+        screen = self.screen().availableGeometry()
+        self.resize(min(1180, screen.width() - 32), min(720, screen.height() - 64))
         self.axis_x = float(axis_x)
         self.auto_profile_generator = auto_profile_generator
         self._load_profiles(profiles)
         self._history = ProfileEditorHistory(self)
         layout = QVBoxLayout(self)
-        layout.addWidget(
-            QLabel(
-                "既存点をドラッグして調整できます。「点を追加」を押し、画像の左右どちらかを複数回クリックすると、"
-                "指定した高さに補正点を追加できます。点の間は補間して再計算します。"
-                "白い破線の回転軸もドラッグして移動できます。"
-                "Ctrl+マウスホイールで拡大・縮小、ホイールを押しながらドラッグで画像を移動、"
-                "Ctrl+Z で直前の操作を元に戻せます。"
-            )
+        instructions = QLabel(
+            "輪郭の点や白い破線の回転軸をドラッグして調整します。「点を追加」をオンにすると、"
+            "画像の左右どちらからでもクリック位置に最も近い画像の行に補正点を追加できます。"
+            "Ctrl+ホイールで拡大・縮小、ホイールを押しながらドラッグで画像を移動できます。"
         )
+        instructions.setWordWrap(True)
+        layout.addWidget(instructions)
         point_controls = QHBoxLayout()
         self.surface_combo = QComboBox()
         self.surface_combo.addItem("内面輪郭を追加", True)
         self.surface_combo.addItem("外面輪郭を追加", False)
         self.add_points_button = QPushButton("点を追加")
         self.add_points_button.setCheckable(True)
+        self.add_points_button.setToolTip("クリックした位置から軸までの距離を輪郭半径にします。")
         self.undo_button = QPushButton("元に戻す (Ctrl+Z)")
         self.undo_button.setEnabled(False)
         self.denoise_button = QPushButton("ノイズ除去後の画像を表示")
@@ -84,10 +84,9 @@ class ProfileEditorDialog(QDialog):
         point_controls.addWidget(QLabel("追加する輪郭:"))
         point_controls.addWidget(self.surface_combo)
         point_controls.addWidget(self.add_points_button)
-        point_controls.addWidget(self.undo_button)
+        point_controls.addStretch()
         point_controls.addWidget(self.denoise_button)
         point_controls.addWidget(self.auto_profile_button)
-        point_controls.addWidget(QLabel("クリックした位置から軸までの距離を輪郭半径にします。"), 1)
         layout.addLayout(point_controls)
         body = QHBoxLayout()
         self.canvas = ProfileCanvas(
@@ -131,7 +130,11 @@ class ProfileEditorDialog(QDialog):
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("キャンセル")
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        actions = QHBoxLayout()
+        actions.addWidget(self.undo_button)
+        actions.addStretch()
+        actions.addWidget(buttons)
+        layout.addLayout(actions)
 
     def _commit(self) -> None:
         self._history.commit(self)

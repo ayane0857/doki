@@ -62,7 +62,7 @@ class ProfileCanvas(QWidget):
         adaptive_threshold: bool = False,
     ) -> None:
         super().__init__(parent)
-        self.setMinimumSize(620, 480)
+        self.setMinimumSize(320, 280)
         self.setMouseTracking(True)
         self.axis_x = float(axis_x)
         self.sample_y = sample_y

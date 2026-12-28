@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from doki.analysis.core import Profiles
 from doki.gui.profile_editor import ProfileEditorDialog
+from doki.gui.style import LIGHT_STYLESHEET
 
 
 @pytest.fixture
@@ -63,6 +64,22 @@ def test_invalid_radius_does_not_change_preview_or_allow_confirmation(editor, mo
     assert editor.result() == QDialog.DialogCode.Accepted
     assert editor.corrected_profiles.r_in_px[0] == 39.75
     assert editor.corrected_profiles.r_out_px[0] == 40
+
+
+def test_editor_fits_a_small_display_with_all_controls_visible(editor, qt_app):
+    editor.setStyleSheet(LIGHT_STYLESHEET)
+    editor.resize(800, 600)
+    editor.show()
+    qt_app.processEvents()
+    editor.add_points_button.click()
+    editor.denoise_button.click()
+    qt_app.processEvents()
+
+    assert editor.width() <= 800
+    assert editor.height() <= 600
+    assert editor.rect().contains(editor.table.geometry())
+    assert editor.rect().contains(editor.canvas.geometry())
+    assert not editor.table.geometry().intersects(editor.canvas.geometry())
 
 
 def test_rotation_axis_can_be_dragged_and_undone(qt_app: QApplication) -> None:
