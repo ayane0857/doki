@@ -43,6 +43,9 @@ def parse_points(value: str) -> tuple[float, float, float, float]:
         raise ValueError("点は x0,y0,x1,y1 の数値で指定してください") from exc
     if len(vals) != 4:
         raise ValueError("点は x0,y0,x1,y1 の4値で指定してください")
+    distance = math.hypot(vals[2] - vals[0], vals[3] - vals[1])
+    if not math.isfinite(distance) or distance <= 0:
+        raise ValueError("点は x0,y0,x1,y1 の順で、2点間の距離が有限で正になるよう指定してください")
     return (vals[0], vals[1], vals[2], vals[3])
 
 

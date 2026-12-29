@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -82,6 +82,16 @@ def params_from_namespace(args: argparse.Namespace) -> AnalysisParams:
     )
 
 
+def _argument_type[T](parse: Callable[[str], T]) -> Callable[[str], T]:
+    def convert(value: str) -> T:
+        try:
+            return parse(value)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from exc
+
+    return convert
+
+
 def build_parser(
     parser_class: type[argparse.ArgumentParser] = argparse.ArgumentParser,
 ) -> argparse.ArgumentParser:
@@ -96,13 +106,13 @@ def build_parser(
     )
     parser.add_argument("--scale-bar-mm", type=float, help="既知スケール線の実寸 (mm)")
     parser.add_argument(
-        "--scale-points", type=parse_points, help="既知長の両端 x0,y0,x1,y1 (px)"
+        "--scale-points", type=_argument_type(parse_points), help="既知長の両端 x0,y0,x1,y1 (px)"
     )
     parser.add_argument(
         "--vessel-height-mm", type=float, help="器高の実寸からスケールを算出 (mm)"
     )
     parser.add_argument("--axis-x", type=float, help="回転軸 x 座標を手動指定 (px)")
-    parser.add_argument("--crop", type=parse_crop, help="断面検索範囲 x0,y0,x1,y1")
+    parser.add_argument("--crop", type=_argument_type(parse_crop), help="断面検索範囲 x0,y0,x1,y1")
     parser.add_argument(
         "--liquid-level-y", type=float, help="液面 y 座標 (px)。既定は口縁"
     )

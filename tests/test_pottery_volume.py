@@ -36,6 +36,29 @@ from doki.gui.app import build_tsv_row, build_tsv_table, pixel_distance
 from doki.scale.calibration import extract_scale_from_image
 
 
+@pytest.mark.parametrize(
+    "option, value, explanation",
+    [
+        ("--scale-points", "1,a,3,4", "数値"),
+        ("--scale-points", "1,2", "4値"),
+        ("--scale-points", "1,2,nan,4", "有限"),
+        ("--scale-points", "1,2,1,2", "距離"),
+        ("--crop", "a,2,3,4", "整数"),
+        ("--crop", "4,2,1,3", "幅と高さ"),
+    ],
+)
+def test_cli_preserves_coordinate_errors(option, value, explanation, capsys):
+    from doki.cli import build_parser, parse_crop, parse_points
+
+    with pytest.raises(SystemExit) as stopped:
+        build_parser().parse_args(["input.png", option, value])
+    assert stopped.value.code == 2
+    error = capsys.readouterr().err
+    assert option in error and explanation in error and "x0,y0,x1,y1" in error
+    with pytest.raises(ValueError, match=explanation):
+        (parse_crop if option == "--crop" else parse_points)(value)
+
+
 def run_pipeline(image: np.ndarray) -> tuple[dict, float]:
     """Run the same detection and volume steps as the CLI on a synthetic image."""
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
