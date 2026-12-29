@@ -1,4 +1,4 @@
-﻿"""Stale-result handling for the desktop window."""
+"""Stale-result handling for the desktop window."""
 
 from __future__ import annotations
 
@@ -18,6 +18,20 @@ from PySide6.QtWidgets import (
 
 from doki.gui.window.main import HistoryTable, MainWindow
 from doki.gui.workers import AnalysisFinished, WorkerFailed
+
+
+def test_window_starts_with_inputs_and_no_instruction_banner(qt_widget):
+    from PySide6.QtWidgets import QSplitter
+
+    window = MainWindow(None)
+    qt_widget(window)
+    window.show()
+    QApplication.processEvents()
+    first = window.centralWidget().layout().itemAt(0).widget()
+    assert isinstance(first, QSplitter)
+    assert not window.image_edit.placeholderText()
+    assert not window.log.toPlainText()
+    assert window.acceptDrops()
 
 
 @pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Enter])
@@ -334,7 +348,7 @@ def test_json_save_error_keeps_previous_file_and_current_measurement(
     assert list(tmp_path.iterdir()) == [destination]
     assert window.current_analysis is output and len(window.history) == 1
     assert all(button.isEnabled() for button in window.result_copy_buttons)
-    assert "JSON 未保存" in window.status.text()
+    assert "JSON 未保存" in window.log.toPlainText()
     assert len(warnings) == 1 and "locked" in warnings[0]
     assert warnings[0] in window.log.toPlainText()
 
@@ -362,7 +376,7 @@ def test_save_current_json_keeps_corrections_and_analysis_settings(tmp_path, qt_
     monkeypatch.setattr(QFileDialog, "exec", lambda _: QDialog.DialogCode.Accepted)
     window.save_result_action.trigger()
     assert json.loads(destination.read_text(encoding="utf-8")) == output.result
-    assert "保存しました" in window.status.text()
+    assert "保存しました" in window.log.toPlainText()
     assert window.current_analysis is output and len(window.history) == 1
     assert not window.json_edit.text() and output.params.json_out is None
     window.image_edit.clear()
@@ -398,7 +412,7 @@ def test_save_dialog_cannot_overwrite_source_or_export_stale_result(tmp_path, qt
     monkeypatch.setattr(QFileDialog, "selectedFiles", lambda _: [str(destination)])
     window.save_result_action.trigger()
     assert not destination.exists()
-    assert "保存を中止" in window.status.text()
+    assert "保存を中止" in window.log.toPlainText()
 
 
 def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget):
@@ -410,13 +424,13 @@ def test_old_worker_failures_and_results_are_discarded(tmp_path: Path, qt_widget
     window._scale_failed(
         WorkerFailed(old_scale_generation, tmp_path / "old-scale.png", "old error")
     )
-    assert "古い解析エラーを破棄" in window.status.text()
+    assert "古い解析エラーを破棄" in window.log.toPlainText()
 
     window.image_edit.setText(str(tmp_path / "new-pottery.png"))
     old_analysis_generation = window.analysis_generation - 1
     window._analysis_finished(AnalysisFinished(old_analysis_generation, None))
     assert window.current_analysis is None
-    assert "古い解析結果を破棄" in window.status.text()
+    assert "古い解析結果を破棄" in window.log.toPlainText()
 
 
 def test_changed_settings_invalidate_results_and_pending_exports(tmp_path, qt_widget):
@@ -922,7 +936,7 @@ def test_pending_ocr_respects_newer_scale_input(pair, edit, qt_widget, monkeypat
         assert window.scale_mode.currentText() == "スケール線の px と mm"
         assert window.known_mm_edit.text() == "100"
     else:
-        assert "維持" in window.status.text()
+        assert "維持" in window.log.toPlainText()
         assert window.scale_mode.currentIndex() == (0 if edit == "mode" else 1)
         assert window.direct_edit.text() == ("0.75" if edit == "value" else "0.4")
         assert not window.known_mm_edit.text()
@@ -960,7 +974,7 @@ def test_scale_auto_apply_uses_the_confident_label_for_the_selected_bar(tmp_path
 
     assert window.known_mm_edit.text() == "100"
     assert window.bar_px_edit.text() == "200.00"
-    assert "10cm" in window.status.text()
+    assert "10cm" in window.log.toPlainText()
     assert window.scale_applied_label == label_10cm
     assert window.scale_applied_bar == bar
 

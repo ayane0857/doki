@@ -41,13 +41,6 @@ def _build_ui(self: MainWindow) -> None:
     outer = QVBoxLayout(central)
     outer.setContentsMargins(12, 12, 12, 12)
     outer.setSpacing(10)
-    self.status = QLabel(
-        "画像を選択（ドラッグ＆ドロップ可）して「体積・容量を計算する」を押してください。"
-    )
-    self.status.setObjectName("status")
-    self.status.setTextFormat(Qt.TextFormat.PlainText)
-    self.status.setWordWrap(True)
-    outer.addWidget(self.status)
     splitter = QSplitter(Qt.Orientation.Horizontal)
     splitter.setChildrenCollapsible(False)
     outer.addWidget(splitter, 1)
@@ -61,7 +54,6 @@ def _build_ui(self: MainWindow) -> None:
     files = QGroupBox("画像")
     file_form = QFormLayout(files)
     self.image_edit = QLineEdit()
-    self.image_edit.setPlaceholderText("土器画像を選択またはドロップ")
     self.image_edit.textChanged.connect(self._analysis_input_changed)
     file_form.addRow(
         "土器実測図", self._path_row(self.image_edit, self.browse_image, "土器画像")

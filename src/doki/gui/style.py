@@ -15,7 +15,6 @@ QWidget {{ color: {colors["text"]}; font-family: {FONT_UI}; font-size: 10pt; }}
 QMainWindow, QDialog {{ background: {colors["bg"]}; }}
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; }}
 
-QLabel#status {{ color: {colors["muted"]}; background: {colors["surface"]}; border: 1px solid {colors["border"]}; border-radius: 6px; padding: 6px 10px; }}
 QLabel#caption {{ color: {colors["muted"]}; font-weight: 400; }}
 QLabel#bigValue {{ font-size: 20pt; font-weight: 600; font-family: {FONT_MONO}; }}
 QLabel#details {{ padding-top: 8px; }}

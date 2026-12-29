@@ -192,7 +192,7 @@ def save_result_as(self: MainWindow) -> None:
     if path is None:
         return
     if self.current_analysis is not output:
-        self.status.setText("解析結果が変更されたため、保存を中止しました。")
+        self.log.appendPlainText("解析結果が変更されたため、保存を中止しました。")
         return
     try:
         if path.suffix.lower() != ".json":
@@ -202,7 +202,7 @@ def save_result_as(self: MainWindow) -> None:
     except (OSError, ValueError) as exc:
         QMessageBox.warning(self, "JSON の保存エラー", f"計算結果を保存できませんでした。\n{path}\n{exc}")
         return
-    self.status.setText(f"計算結果を保存しました: {path}")
+    self.log.appendPlainText(f"計算結果を保存しました: {path}")
 
 
 def _refresh_result(self: MainWindow) -> None:
@@ -269,12 +269,9 @@ def _refresh_result(self: MainWindow) -> None:
         log += ["", "\u3010\u6ce8\u610f\u30fb\u8b66\u544a\u3011"] + [
             f"\u30fb{item}" for item in output.warnings
         ]
-    status = f"計算完了: 容量 {capacity:.2f} {unit}"
     if save_error:
-        log.extend(["", save_error])
-        status += "（JSON 未保存）"
+        log.extend(["", "【JSON 未保存】", save_error])
     self.log.setPlainText("\n".join(log))
-    self.status.setText(status)
     self._enable_result_actions(True)
     if save_error:
         QMessageBox.warning(self, "JSON の保存エラー", save_error)
@@ -364,7 +361,7 @@ def edit_profiles(self: MainWindow) -> None:
         or not self._same_path(output.params.input_path, Path(current_text))
     ):
         dialog.deleteLater()
-        self.status.setText("画像または解析結果が変更されたため、輪郭補正を破棄しました。")
+        self.log.appendPlainText("画像または解析結果が変更されたため、輪郭補正を破棄しました。")
         return
     try:
         corrected_profiles = dialog.corrected_profiles

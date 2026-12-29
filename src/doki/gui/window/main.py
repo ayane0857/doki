@@ -50,7 +50,6 @@ from doki.scale.calibration import (
 
 class MainWindow(QMainWindow):
     history_appended = Signal()
-    status: QLabel
     image_edit: QLineEdit
     scale_image_edit: QLineEdit
     scale_form: QFormLayout

@@ -54,7 +54,6 @@ def browse_image(self: MainWindow) -> None:
     if path:
         self.image_edit.setText(path)
         self.debug_edit.setText(str(Path(path).parent / "debug_out"))
-        self.status.setText(f"土器実測図を選択しました: {Path(path).name}")
 
 
 def browse_scale(self: MainWindow) -> None:
@@ -93,7 +92,6 @@ def dropEvent(self: MainWindow, event: Any) -> None:
     ]
     if len(paths) == 1:
         self.image_edit.setText(str(paths[0]))
-        self.status.setText("土器画像を選択しました。")
     elif len(paths) >= 2:
         self._start_pair_worker((paths[0], paths[1]))
 
@@ -129,7 +127,6 @@ def _analysis_settings_changed(self: MainWindow) -> None:
     self.log.clear()
     if self.preview_dialog is not None:
         self.preview_dialog.close()
-    self.status.setText("入力が変更されました。再計算してください。")
 
 
 def _analysis_input_changed(self: MainWindow, _text: str) -> None:
@@ -162,11 +159,11 @@ def _current_scale_path(self: MainWindow) -> Path | None:
 def _start_pair_worker(self: MainWindow, paths: tuple[Path, Path]) -> None:
     self.pair_generation += 1
     if self.pair_thread is not None:
-        self.status.setText(
+        self.log.appendPlainText(
             "画像の判別中に新しい画像が選択されました。処理終了後にもう一度ドロップしてください。"
         )
         return
-    self.status.setText("2枚の画像を判別しています…")
+    self.log.appendPlainText("2枚の画像を判別しています…")
     self._auto_apply_pair_scale = True
     self.scale_generation += 1
     self._start_background_worker(PairWorker(paths, self.pair_generation), "pair")
@@ -175,7 +172,7 @@ def _start_pair_worker(self: MainWindow, paths: tuple[Path, Path]) -> None:
 def _pair_finished(self: MainWindow, payload: PairFinished) -> None:
     generation, result = payload.generation, payload.result
     if generation != self.pair_generation:
-        self.status.setText("画像が変更されたため、古い判別結果を破棄しました。")
+        self.log.appendPlainText("画像が変更されたため、古い判別結果を破棄しました。")
         return
     pottery, scale, labels, bars = result
     self.image_edit.setText(str(pottery))
@@ -187,7 +184,7 @@ def _pair_failed(self: MainWindow, payload: WorkerFailed) -> None:
     generation, message = payload.generation, payload.summary
     if generation != self.pair_generation:
         return
-    self.status.setText(f"画像の判別に失敗しました: {message}")
+    self.log.appendPlainText(f"画像の判別に失敗しました: {message}")
     QMessageBox.warning(self, "画像の判別に失敗しました", message)
 
 
@@ -199,12 +196,12 @@ def auto_scale(self: MainWindow) -> None:
         )
         return
     if self.scale_thread is not None:
-        self.status.setText("目盛りの解析が完了するまでお待ちください。")
+        self.log.appendPlainText("目盛りの解析が完了するまでお待ちください。")
         return
     self.scale_generation += 1
     self._auto_apply_scale = True
     self.auto_scale_button.setEnabled(False)
-    self.status.setText("目盛り画像を解析しています…")
+    self.log.appendPlainText("目盛り画像を解析しています…")
     self._start_background_worker(ScaleWorker(path, self.scale_generation), "scale")
 
 
@@ -220,7 +217,7 @@ def _scale_finished(self: MainWindow, payload: ScaleFinished) -> None:
         or generation != self.scale_generation
         or not self._same_path(path, current)
     ):
-        self.status.setText(
+        self.log.appendPlainText(
             "目盛り画像が変更されたため、古い解析結果を破棄しました。必要なら自動設定を再実行してください。"
         )
         return
@@ -239,11 +236,11 @@ def _scale_failed(self: MainWindow, payload: WorkerFailed) -> None:
         or not isinstance(path, Path)
         or not self._same_path(path, current)
     ):
-        self.status.setText(
+        self.log.appendPlainText(
             "目盛り画像が変更されたため、古い解析エラーを破棄しました。必要なら自動設定を再実行してください。"
         )
         return
-    self.status.setText(f"目盛りの解析に失敗しました: {message}")
+    self.log.appendPlainText(f"目盛りの解析に失敗しました: {message}")
     QMessageBox.warning(self, "目盛りの解析に失敗しました", message)
 
 
@@ -259,7 +256,7 @@ def _apply_scale_result(
     self.scale_bars = bars
     self.scale_detection_path = path.resolve()
     if not auto_apply:
-        self.status.setText(
+        self.log.appendPlainText(
             "解析中に変更したスケール設定を維持しました。"
             "検出結果は「目盛りを確認・手動修正…」で確認できます。"
         )
@@ -277,29 +274,29 @@ def _apply_scale_result(
         self.bar_px_edit.setText(f"{bar.pixels:.2f}")
         self.scale_mode.setCurrentText("スケール線の px と mm")
         confidence = f"線の信頼度 {bar.confidence:.0%}"
-        self.status.setText(
+        self.log.appendPlainText(
             f"自動候補: {label.text} = {label.length_mm:g} mm / "
             f"線 {bar.pixels:.2f} px（{confidence}）。画像上で確認・修正できます。"
         )
     elif label is not None and bar is not None:
-        self.status.setText(
+        self.log.appendPlainText(
             f"候補 {label.text} / {bar.pixels:.2f} px は検出しましたが、"
             "誤設定防止のため自動適用しません。"
             "「目盛りを確認・手動修正…」で線と実寸を確認してください。"
             "現在のスケール設定は変更していません。"
         )
     elif label is not None:
-        self.status.setText(
+        self.log.appendPlainText(
             f"長さ {label.text} ({label.length_mm:g} mm) を読み取りました。"
             "現在のスケール設定は変更していません。線を画像上で指定してください。"
         )
     elif bar is not None:
-        self.status.setText(
+        self.log.appendPlainText(
             f"目盛り線候補 {bar.pixels:.2f} px を検出しました。"
             "現在のスケール設定は変更していません。実寸を入力して確認してください。"
         )
     else:
-        self.status.setText(
+        self.log.appendPlainText(
             "自動検出できる候補がありませんでした。現在のスケール設定は変更していません。"
             "画像上で線の両端と実寸を指定できます。"
         )
@@ -368,7 +365,7 @@ def measure_scale(self: MainWindow) -> None:
         )
         if not detection_state_unchanged:
             dialog.deleteLater()
-            self.status.setText("画像または検出結果が変更されたため、目盛りの手動補正を破棄しました。")
+            self.log.appendPlainText("画像または検出結果が変更されたため、目盛りの手動補正を破棄しました。")
             return
 
         confirmed_length_mm = dialog.length_mm
@@ -404,7 +401,7 @@ def measure_scale(self: MainWindow) -> None:
         self.direct_edit.setText(f"{mm_per_px:.10g}")
         self.bar_px_edit.setText(f"{line_pixels:.2f}")
         self.scale_mode.setCurrentText("mm/px を直接指定")
-        self.status.setText(
+        self.log.appendPlainText(
             f"手動確認したスケールを設定しました: {mm_per_px:.6g} mm/px"
         )
     except (OSError, ValueError) as exc:

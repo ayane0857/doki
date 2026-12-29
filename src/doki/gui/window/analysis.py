@@ -107,7 +107,7 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
 
 def calculate(self: MainWindow) -> None:
     if self.worker_thread is not None:
-        self.status.setText("現在の画像解析が終わるまでお待ちください。")
+        self.log.appendPlainText("現在の画像解析が終わるまでお待ちください。")
         return
     try:
         params = self._analysis_params()
@@ -118,7 +118,7 @@ def calculate(self: MainWindow) -> None:
     generation = self.analysis_generation
     self.calculate_button.setEnabled(False)
     self._enable_result_actions(False)
-    self.status.setText("計算中…")
+    self.log.setPlainText("計算中…")
     thread = AnalysisWorker(params, generation)
     thread.setParent(self)
     thread.succeeded.connect(self._analysis_finished, Qt.ConnectionType.QueuedConnection)
@@ -153,10 +153,9 @@ def _analysis_failed(self: MainWindow, payload: WorkerFailed) -> None:
         or not isinstance(input_path, Path)
         or not self._same_path(input_path, Path(current_text))
     ):
-        self.status.setText("入力が変更されたため、古い解析エラーを破棄しました。")
+        self.log.appendPlainText("入力が変更されたため、古い解析エラーを破棄しました。")
         return
-    self.log.setPlainText(f"エラー: {message}")
-    self.status.setText(f"計算エラー: {message}")
+    self.log.setPlainText(f"計算エラー: {message}")
     QMessageBox.critical(self, "計算エラー", message)
 
 
@@ -176,7 +175,7 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
                 self.current_analysis.params.input_path, Path(current_text)
             )
         self._enable_result_actions(same_retained_image)
-        self.status.setText("入力が変更されたため、古い解析結果を破棄しました。再計算してください。")
+        self.log.appendPlainText("入力が変更されたため、古い解析結果を破棄しました。再計算してください。")
         return
     if payload.staged_debug is not None:
         try:
