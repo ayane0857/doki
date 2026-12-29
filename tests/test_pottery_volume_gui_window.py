@@ -103,11 +103,43 @@ def test_clicks_while_analysis_and_scale_threads_finish(qt_widget, monkeypatch, 
         window.auto_scale()
         wait_for_cleanup("scale_thread")
         assert window.auto_scale_button.isEnabled()
+    window.scale_mode.setCurrentIndex(1)
+    window.direct_edit.setText("0.5")
     for expected in (1, 2):
         QTest.mouseClick(window.calculate_button, Qt.MouseButton.LeftButton)
         wait_for_cleanup("worker_thread")
         assert window.calculate_button.isEnabled()
         assert len(window.history) == expected
+
+
+@pytest.mark.parametrize("accept", [False, True])
+def test_unscaled_calculation_requires_explicit_choice(qt_widget, monkeypatch, accept):
+    from PySide6.QtWidgets import QMessageBox
+
+    from doki.gui.workers import AnalysisWorker
+
+    window = MainWindow(Path(__file__).parent / "fixtures/pottery_image.png")
+    qt_widget(window)
+    starts = []
+    prompts = []
+
+    def respond(dialog):
+        prompts.append(dialog.text())
+        assert dialog.defaultButton().text() != "pxのまま計算"
+        button = next(b for b in dialog.buttons() if b.text() == "pxのまま計算")
+        (button if accept else dialog.defaultButton()).click()
+
+    monkeypatch.setattr(QMessageBox, "exec", respond)
+    monkeypatch.setattr(AnalysisWorker, "start", lambda self: starts.append(self.params))
+    window.calculate()
+    assert len(prompts) == 1 and "スケール" in prompts[0]
+    assert len(starts) == int(accept)
+    if not accept:
+        assert window.calculate_button.isEnabled()
+        window.direct_edit.setText("0.5")
+        window.scale_mode.setCurrentIndex(1)
+        window.calculate()
+        assert len(prompts) == len(starts) == 1
 
 
 def test_packaged_gui_exports_user_files_and_accepts_drops(tmp_path, qt_widget, monkeypatch):
@@ -130,7 +162,9 @@ def test_packaged_gui_exports_user_files_and_accepts_drops(tmp_path, qt_widget, 
     qt_widget(window)
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_: (str(image), ""))
     window.browse_image()
-    assert Path(window.debug_edit.text()) == image.parent / "debug_out"
+    assert Path(window.debug_edit.text()) == image.parent / "debug_out" / image.name
+    assert window._analysis_params().debug_dir is None
+    window.debug_enabled.setChecked(True)
     window.image_edit.clear()
     mime = QMimeData()
     mime.setUrls([QUrl.fromLocalFile(str(image))])
@@ -142,7 +176,7 @@ def test_packaged_gui_exports_user_files_and_accepts_drops(tmp_path, qt_widget, 
     worker.succeeded.connect(window._analysis_finished)
     worker.run()
     assert destination.is_file()
-    assert (image.parent / "debug_out/profiles.png").is_file()
+    assert (image.parent / "debug_out" / image.name / "profiles.png").is_file()
     copied = []
     monkeypatch.setattr(QApplication, "clipboard", lambda: SimpleNamespace(setText=copied.append))
     window._copy_text_summary()
@@ -332,6 +366,7 @@ def test_json_save_error_keeps_previous_file_and_current_measurement(
     qt_widget(window)
     destination = tmp_path / "測定.json"
     destination.write_bytes(b"previous")
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
     window.json_edit.setText(str(destination))
     output = analyze_detailed(window._analysis_params())
     warnings = []
@@ -463,8 +498,47 @@ def test_changed_settings_invalidate_results_and_pending_exports(tmp_path, qt_wi
     assert len(window.history) == 1
 
 
+@pytest.mark.parametrize("accept", [False, True])
+def test_foreign_outputs_require_confirmation(tmp_path, qt_widget, monkeypatch, accept):
+    import json
+
+    from PySide6.QtWidgets import QMessageBox
+
+    from doki.gui.workers import AnalysisWorker
+
+    path = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(path)
+    qt_widget(window)
+    debug = tmp_path / "section_mask.png"
+    debug.write_bytes(b"previous")
+    destination = tmp_path / "result.json"
+    destination.write_text('{"input":"other.png"}', encoding="utf-8")
+    window.json_edit.setText(str(destination))
+    window.debug_edit.setText(str(tmp_path))
+    window.debug_enabled.setChecked(True)
+    prompts = []
+
+    def confirm(parent, title, message, *args):
+        prompts.append(message)
+        return QMessageBox.StandardButton.Yes if accept else QMessageBox.StandardButton.No
+
+    monkeypatch.setattr(QMessageBox, "question", confirm)
+    worker = AnalysisWorker(window._analysis_params(), window.analysis_generation)
+    worker.succeeded.connect(window._analysis_finished)
+    worker.run()
+    assert (debug.read_bytes() == b"previous") == (not accept)
+    assert json.loads(destination.read_text(encoding="utf-8"))["input"] == (
+        str(path) if accept else "other.png"
+    )
+    assert prompts and str(destination) in "".join(prompts) and str(tmp_path) in "".join(prompts)
+    assert window.current_analysis is not None
+    assert not list(tmp_path.glob(".doki-*"))
+
+
 @pytest.mark.parametrize("change_input", [False, True])
-def test_debug_images_published_only_for_current_analysis(tmp_path, qt_widget, change_input):
+def test_debug_images_published_only_for_current_analysis(tmp_path, qt_widget, change_input, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
     from doki.analysis.visualization import DEBUG_FILENAMES
     from doki.gui.workers import AnalysisWorker
 
@@ -472,6 +546,8 @@ def test_debug_images_published_only_for_current_analysis(tmp_path, qt_widget, c
     window = MainWindow(path)
     qt_widget(window)
     window.debug_edit.setText(str(tmp_path))
+    window.debug_enabled.setChecked(True)
+    monkeypatch.setattr(QMessageBox, "question", lambda *_: QMessageBox.StandardButton.Yes)
     previous = tmp_path / "section_mask.png"
     previous.write_bytes(b"previous")
     worker = AnalysisWorker(window._analysis_params(), window.analysis_generation)
@@ -721,6 +797,7 @@ def test_profile_edit_recomputes_height_calibration_after_axis_change(
         mm_per_px=2.0,
     )
     window.image_edit.setText(str(image_path))
+    window.image_edit.editingFinished.emit()
     window.axis_edit.setText("30.00")
     window.current_analysis = output
     window._refresh_result = lambda: None
@@ -761,6 +838,164 @@ def test_profile_edit_recomputes_height_calibration_after_axis_change(
     assert "補間警告" in output.warnings
     assert len(output.warnings) == 3
     assert output.warnings[-1].endswith("を手動補正しました。")
+    assert window.advanced.title() == "詳細設定(変更あり)"
+    window.image_edit.setText(str(tmp_path / "next.png"))
+    window.image_edit.editingFinished.emit()
+    assert window._analysis_params().axis_x is None
+    assert window.advanced.title() == "詳細設定"
+
+
+def test_startup_path_is_confirmed_before_first_edit_and_old_ocr_is_discarded(qt_widget, tmp_path):
+    from doki.gui.workers import ScaleFinished
+    from doki.scale.models import ScaleBarCandidate, ScaleTextCandidate
+
+    first, second, scale = (tmp_path / name for name in ("a.png", "b.png", "scale.png"))
+    window = MainWindow(first)
+    qt_widget(window)
+    assert window.image_edit.text() == str(first)
+    window.debug_enabled.setChecked(True)
+    assert window._analysis_params().debug_dir == tmp_path / "debug_out" / first.name
+    window.scale_image_edit.setText(str(scale))
+    pending = ScaleFinished(
+        window.scale_generation, scale,
+        [ScaleTextCandidate("10cm", 10, "cm", 100, 0.99, (260, 50, 300, 70))],
+        [ScaleBarCandidate(20, 60, 220, 60, 0.95, 1)],
+    )
+    window.image_edit.setText(str(second))
+    window.image_edit.editingFinished.emit()
+    window.scale_image_edit.setText(str(scale))
+    window._scale_finished(pending)
+    assert not window.scale_labels
+    assert window.scale_mode.currentIndex() == 0
+    assert window._analysis_params().debug_dir == tmp_path / "debug_out" / second.name
+
+
+@pytest.mark.parametrize("method", ["browse", "drop", "direct", "pair"])
+@pytest.mark.parametrize("keep", [False, True])
+def test_switch_image_resets_only_at_confirmation(tmp_path, qt_widget, monkeypatch, method, keep):
+    from types import SimpleNamespace
+
+    from PySide6.QtCore import QMimeData, QUrl
+    from PySide6.QtWidgets import QFileDialog
+
+    from doki.gui.workers import PairFinished
+
+    first, second, scale = (tmp_path / name for name in ("a.png", "b.png", "scale.png"))
+    window = MainWindow(first)
+    qt_widget(window)
+    assert window._analysis_params().debug_dir is None
+    assert not window.keep_scale.isChecked()
+    window.keep_scale.setChecked(keep)
+    window.scale_mode.setCurrentIndex(1)
+    window.direct_edit.setText("0.5")
+    window.height_edit.setText("100")
+    window.scale_image_edit.setText(str(first))
+    window.scale_applied_path = first.resolve()
+    window.scale_applied_points = ((10, 10), (20, 20))
+    window.axis_edit.setText("12")
+    window.crop_edit.setText("1,2,30,40")
+    window.liquid_edit.setText("6")
+    window.json_edit.setText(str(tmp_path / "first.json"))
+    window.kernel_spin.setValue(7)
+    window.image_edit.setText(f'"{first}"')
+    window.image_edit.editingFinished.emit()
+    assert window.axis_edit.text() == "12"
+    if method == "direct":
+        window.image_edit.setText("partial")
+        window.image_edit.setText(str(second))
+        assert window.axis_edit.text() == "12" and window.direct_edit.text() == "0.5"
+        window.image_edit.editingFinished.emit()
+    elif method == "browse":
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *_: (str(second), ""))
+        window.browse_image()
+    elif method == "drop":
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(str(second))])
+        window.dropEvent(SimpleNamespace(mimeData=lambda: mime))
+    else:
+        monkeypatch.setattr(window, "_start_background_worker", lambda *_: None)
+        window._start_pair_worker((scale, second))
+        window._pair_finished(PairFinished(
+            window.pair_generation, (scale, second), (second, scale, [], [])
+        ))
+    params = window._analysis_params()
+    assert params.input_path == second
+    assert params.axis_x is params.liquid_level_y is params.crop is params.json_out is None
+    assert params.closing_kernel == 7
+    assert params.scale_mm_per_px == (0.5 if keep else None)
+    assert window.height_edit.text() == ("100" if keep else "")
+    assert window.scale_applied_points is None and window.scale_applied_path is None
+    assert window.scale_image_edit.text() == (str(scale) if method == "pair" else "")
+    assert Path(window.debug_edit.text()) == tmp_path / "debug_out" / second.name
+    assert params.debug_dir is None
+
+
+def test_pair_auto_applies_new_scale_after_reset(tmp_path, qt_widget, monkeypatch):
+    from doki.gui.workers import PairFinished
+    from doki.scale.models import ScaleBarCandidate, ScaleTextCandidate
+
+    image, scale = tmp_path / "second.png", tmp_path / "scale.png"
+    window = MainWindow(tmp_path / "first.png")
+    qt_widget(window)
+    window.direct_edit.setText("1.2")
+    window.scale_mode.setCurrentIndex(1)
+    monkeypatch.setattr(window, "_start_background_worker", lambda *_: None)
+    window._start_pair_worker((scale, image))
+    labels = [ScaleTextCandidate("10cm", 10, "cm", 100, 0.99, (260, 50, 300, 70))]
+    bars = [ScaleBarCandidate(20, 60, 220, 60, 0.95, 1)]
+    window._pair_finished(PairFinished(
+        window.pair_generation, (scale, image), (image, scale, labels, bars)
+    ))
+    assert window.scale_applied_path == scale.resolve()
+    assert window._analysis_params().scale_bar_mm == 100
+    assert not window.direct_edit.text()
+
+
+def test_advanced_changes_visible_when_folded_and_resettable(tmp_path, qt_widget):
+    from PySide6.QtWidgets import QGroupBox, QPushButton
+
+    window = MainWindow(tmp_path / "first.png")
+    qt_widget(window)
+    box = next(g for g in window.findChildren(QGroupBox) if g.title() == "詳細設定")
+    box.setChecked(True)
+    window.axis_edit.setText("5")
+    window.kernel_spin.setValue(7)
+    window.area_spin.setValue(9)
+    window.smooth_spin.setValue(0)
+    window.profile_mode.setCurrentIndex(2)
+    window.adaptive.setChecked(True)
+    window.preview_checkbox.setChecked(True)
+    window.json_edit.setText("sample.json")
+    assert window._analysis_params().profile_mode == "lines"
+    box.setChecked(False)
+    assert box.title() == "詳細設定(変更あり)"
+    box.setChecked(True)
+    assert box.title() == "詳細設定"
+    next(b for b in box.findChildren(QPushButton) if b.text() == "既定値に戻す").click()
+    box.setChecked(False)
+    assert box.title() == "詳細設定"
+    from doki.cli import AnalysisParams
+
+    assert window._analysis_params() == AnalysisParams(tmp_path / "first.png")
+    assert not window.preview_checkbox.isChecked()
+
+
+def test_warning_and_scale_feedback_visible_outside_log(qt_widget):
+    from doki.cli import analyze_detailed
+
+    image = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(image)
+    qt_widget(window)
+    output = analyze_detailed(window._analysis_params())
+    window._analysis_finished(AnalysisFinished(window.analysis_generation, output))
+    assert "正常に完了しました" not in window.log.toPlainText()
+    assert "スケール未指定" in window.warning_label.text()
+    assert not window.warning_label.isHidden()
+    window._apply_scale_result([], [], image)
+    assert "自動" in window.scale_notice.text() and not window.scale_notice.isHidden()
+    window.axis_edit.setText("5")
+    assert window.warning_label.isHidden()
+    assert not window.scale_notice.isHidden()
 
 
 def test_automatic_profile_regeneration_uses_original_contour_mask(

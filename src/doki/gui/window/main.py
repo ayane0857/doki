@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFormLayout,
+    QGroupBox,
     QLabel,
     QLineEdit,
     QMainWindow,
@@ -54,6 +55,8 @@ class MainWindow(QMainWindow):
     scale_image_edit: QLineEdit
     scale_form: QFormLayout
     scale_mode: QComboBox
+    keep_scale: QCheckBox
+    scale_notice: QLabel
     direct_edit: QLineEdit
     bar_px_edit: QLineEdit
     points_edit: QLineEdit
@@ -68,11 +71,14 @@ class MainWindow(QMainWindow):
     smooth_spin: QSpinBox
     profile_mode: QComboBox
     adaptive: QCheckBox
+    advanced: QGroupBox
+    debug_enabled: QCheckBox
     debug_edit: QLineEdit
     json_edit: QLineEdit
     capacity_label: QLabel
     wall_label: QLabel
     details_label: QLabel
+    warning_label: QLabel
     preview_checkbox: QCheckBox
     preview_dialog: _results.AnalysisPreviewDialog | None
     log: QPlainTextEdit
@@ -115,6 +121,7 @@ class MainWindow(QMainWindow):
         self._pending_installer_directory: Path | None = None
         self._settings = QSettings()
         self.preview_dialog = None
+        self._confirmed_image: Path | None = None
         self.analysis_generation = 0
         self.scale_generation = 0
         self.pair_generation = 0
@@ -135,6 +142,7 @@ class MainWindow(QMainWindow):
         self._build_view_menu()
         if initial:
             self.image_edit.setText(str(initial))
+            self._confirm_image()
 
     # Bind the extracted handlers to this QObject for Qt signal delivery.
     _build_ui = _layout._build_ui
@@ -142,6 +150,8 @@ class MainWindow(QMainWindow):
     _build_view_menu = _layout._build_view_menu
     _set_theme = _layout._set_theme
     _path_row = _layout._path_row
+    _update_advanced_title = _layout._update_advanced_title
+    _reset_advanced = _layout._reset_advanced
 
     check_updates_on_startup = _updates.check_updates_on_startup
     check_for_updates_manually = _updates.check_for_updates_manually
@@ -162,6 +172,9 @@ class MainWindow(QMainWindow):
     _remove_pending_installer = _updates._remove_pending_installer
 
     _update_scale_fields = _inputs._update_scale_fields
+    _confirm_image = _inputs._confirm_image
+    _default_debug_path = _inputs._default_debug_path
+    _show_scale_notice = _inputs._show_scale_notice
     browse_image = _inputs.browse_image
     browse_scale = _inputs.browse_scale
     preview = _inputs.preview

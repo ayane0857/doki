@@ -35,6 +35,54 @@ if TYPE_CHECKING:
     from doki.gui.window.main import MainWindow
 
 
+DEFAULT_KERNEL = 3
+DEFAULT_AREA = 5
+DEFAULT_SMOOTH = 5
+
+
+def _notice_label() -> QLabel:
+    label = QLabel()
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setWordWrap(True)
+    label.setStyleSheet(
+        "font-weight: bold; background-color: rgba(225, 145, 0, 36); "
+        "border: 1px solid #be821f; border-radius: 4px; padding: 5px;"
+    )
+    label.hide()
+    return label
+
+
+def _update_advanced_title(self: MainWindow) -> None:
+    changed = (
+        any(field.text().strip() for field in (
+            self.axis_edit, self.crop_edit, self.liquid_edit, self.json_edit,
+        ))
+        or self.debug_enabled.isChecked()
+        or self.debug_edit.text() != self._default_debug_path()
+        or self.kernel_spin.value() != DEFAULT_KERNEL
+        or self.area_spin.value() != DEFAULT_AREA
+        or self.smooth_spin.value() != DEFAULT_SMOOTH
+        or self.profile_mode.currentData() != "auto"
+        or self.adaptive.isChecked()
+        or self.preview_checkbox.isChecked()
+    )
+    folded_change = changed and not self.advanced.isChecked()
+    self.advanced.setTitle("詳細設定(変更あり)" if folded_change else "詳細設定")
+
+
+def _reset_advanced(self: MainWindow) -> None:
+    for field in (self.axis_edit, self.crop_edit, self.liquid_edit, self.json_edit):
+        field.clear()
+    self.kernel_spin.setValue(DEFAULT_KERNEL)
+    self.area_spin.setValue(DEFAULT_AREA)
+    self.smooth_spin.setValue(DEFAULT_SMOOTH)
+    self.profile_mode.setCurrentIndex(0)
+    self.adaptive.setChecked(False)
+    self.preview_checkbox.setChecked(False)
+    self.debug_enabled.setChecked(False)
+    self.debug_edit.setText(self._default_debug_path())
+
+
 def _build_ui(self: MainWindow) -> None:
     central = QWidget()
     self.setCentralWidget(central)
@@ -55,6 +103,7 @@ def _build_ui(self: MainWindow) -> None:
     file_form = QFormLayout(files)
     self.image_edit = QLineEdit()
     self.image_edit.textChanged.connect(self._analysis_input_changed)
+    self.image_edit.editingFinished.connect(self._confirm_image)
     file_form.addRow(
         "土器実測図", self._path_row(self.image_edit, self.browse_image, "土器画像")
     )
@@ -93,6 +142,9 @@ def _build_ui(self: MainWindow) -> None:
     form.addRow("2点座標", self.points_edit)
     form.addRow("実寸 (mm)", self.known_mm_edit)
     form.addRow("器高 (mm)", self.height_edit)
+    self.keep_scale = QCheckBox("スケールを引き継ぐ")
+    self.keep_scale.setToolTip("別の土器画像を選んでも、指定方法と入力した数値を残します。")
+    form.addRow(self.keep_scale)
     scale_buttons = QHBoxLayout()
     measure = QPushButton("目盛りを確認・手動修正…")
     measure.clicked.connect(self.measure_scale)
@@ -102,6 +154,8 @@ def _build_ui(self: MainWindow) -> None:
     scale_buttons.addWidget(measure)
     scale_buttons.addWidget(auto)
     form.addRow(scale_buttons)
+    self.scale_notice = _notice_label()
+    form.addRow(self.scale_notice)
     left_layout.addWidget(scale)
 
     # Advanced settings: a checkable box that stays folded until ticked.
@@ -110,43 +164,58 @@ def _build_ui(self: MainWindow) -> None:
     self.liquid_edit = QLineEdit()
     self.kernel_spin = QSpinBox()
     self.kernel_spin.setRange(1, 999)
-    self.kernel_spin.setValue(3)
+    self.kernel_spin.setValue(DEFAULT_KERNEL)
     self.area_spin = QSpinBox()
     self.area_spin.setRange(1, 999999)
-    self.area_spin.setValue(5)
+    self.area_spin.setValue(DEFAULT_AREA)
     self.smooth_spin = QSpinBox()
     self.smooth_spin.setRange(0, 999)
-    self.smooth_spin.setValue(5)
+    self.smooth_spin.setValue(DEFAULT_SMOOTH)
     self.profile_mode = QComboBox()
-    self.profile_mode.addItems(["auto", "filled", "lines"])
+    self.profile_mode.addItem("自動判別", "auto")
+    self.profile_mode.addItem("塗りつぶし断面", "filled")
+    self.profile_mode.addItem("線画の輪郭", "lines")
     self.adaptive = QCheckBox("適応的二値化")
+    self.adaptive.setToolTip("明るさにむらがある画像で、場所ごとに白黒の境界を調整します。")
+    self.debug_enabled = QCheckBox("デバッグ画像を保存")
+    self.debug_enabled.setToolTip("検出領域、輪郭の重ね合わせ画像とグラフを保存します。")
     self.debug_edit = QLineEdit()
+    self.debug_edit.setEnabled(False)
+    self.debug_enabled.toggled.connect(self.debug_edit.setEnabled)
     self.json_edit = QLineEdit()
     advanced = QGroupBox("詳細設定")
+    self.advanced = advanced
     advanced.setCheckable(True)
     advanced.setChecked(False)
     advanced_body = QWidget()
     advanced_form = QFormLayout(advanced_body)
     advanced_form.setContentsMargins(0, 0, 0, 0)
-    for label, widget in (
-        ("回転軸 x", self.axis_edit),
-        ("切り出し x0,y0,x1,y1", self.crop_edit),
-        ("液面 y", self.liquid_edit),
-        ("閉処理カーネル", self.kernel_spin),
-        ("最小成分面積", self.area_spin),
-        ("平滑化窓", self.smooth_spin),
-        ("断面モード", self.profile_mode),
-        ("デバッグ出力先", self.debug_edit),
-        ("JSON出力先", self.json_edit),
+    for label, widget, hint in (
+        ("回転軸 x", self.axis_edit, "画像左端からの距離（px）。空欄なら自動検出します。"),
+        ("切り出し x0,y0,x1,y1", self.crop_edit, "左上と右下の座標を半角カンマで区切ります。"),
+        ("液面 y", self.liquid_edit, "画像上端からの距離（px）。空欄なら口縁まで満たします。"),
+        ("閉処理カーネル", self.kernel_spin, "線の途切れをつなぐ範囲（px）です。"),
+        ("最小成分面積", self.area_spin, "指定した面積（画素数）より小さい点や汚れを除きます。"),
+        ("平滑化窓", self.smooth_spin, "輪郭をならす幅（奇数の px）。0 で無効にします。"),
+        ("断面モード", self.profile_mode, "図の描き方に合わせて断面の検出方法を選びます。"),
+        ("JSON出力先", self.json_edit, "計算ごとに保存するファイル名です。空欄なら保存しません。"),
     ):
+        widget.setToolTip(hint)
         advanced_form.addRow(label, widget)
     advanced_form.addRow("", self.adaptive)
+    advanced_form.addRow(self.debug_enabled)
+    self.debug_edit.setToolTip("デバッグ画像の保存フォルダーです。土器画像ごとに切り替わります。")
+    advanced_form.addRow("デバッグ出力先", self.debug_edit)
     self.preview_checkbox = QCheckBox("計算後に輪郭確認プレビューを表示")
     advanced_form.addRow(self.preview_checkbox)
+    reset = QPushButton("既定値に戻す")
+    reset.clicked.connect(self._reset_advanced)
+    advanced_form.addRow(reset)
     advanced_layout = QVBoxLayout(advanced)
     advanced_layout.addWidget(advanced_body)
     advanced_body.setVisible(False)
     advanced.toggled.connect(advanced_body.setVisible)
+    advanced.toggled.connect(self._update_advanced_title)
     left_layout.addWidget(advanced)
     left_layout.addStretch()
     left_scroll = QScrollArea()
@@ -181,6 +250,12 @@ def _build_ui(self: MainWindow) -> None:
     result_grid.addWidget(self.capacity_label, 1, 0)
     result_grid.addWidget(self.wall_label, 1, 1)
     result_grid.addWidget(self.details_label, 2, 0, 1, 2)
+    pappus_note = QLabel("パップス検算は同じ輪郭を使うため、輪郭検出の正しさは検証できません。")
+    pappus_note.setObjectName("caption")
+    pappus_note.setWordWrap(True)
+    result_grid.addWidget(pappus_note, 3, 0, 1, 2)
+    self.warning_label = _notice_label()
+    result_grid.addWidget(self.warning_label, 4, 0, 1, 2)
     self.result_copy_buttons = []
     copy_actions = (
         ("TSV行をコピー", lambda: self._copy_last_info(build_tsv_row)),
@@ -191,12 +266,13 @@ def _build_ui(self: MainWindow) -> None:
     for index, (text, callback) in enumerate(copy_actions):
         button = QPushButton(text)
         button.clicked.connect(callback)
-        result_grid.addWidget(button, 3 + index // 2, index % 2)
+        result_grid.addWidget(button, 5 + index // 2, index % 2)
         self.result_copy_buttons.append(button)
     result_grid.setColumnStretch(0, 1)
     result_grid.setColumnStretch(1, 1)
     right_layout.addWidget(result_box)
     self.preview_checkbox.toggled.connect(self._preview_option_changed)
+    self.preview_checkbox.toggled.connect(self._update_advanced_title)
     log_box = QGroupBox("ログ・注意メッセージ")
     log_layout = QVBoxLayout(log_box)
     self.log = QPlainTextEdit()
@@ -242,6 +318,7 @@ def _build_ui(self: MainWindow) -> None:
         spin.valueChanged.connect(self._analysis_settings_changed)
     self.profile_mode.currentTextChanged.connect(self._analysis_settings_changed)
     self.adaptive.toggled.connect(self._analysis_settings_changed)
+    self.debug_enabled.toggled.connect(self._analysis_settings_changed)
 
 
 def _build_file_menu(self: MainWindow) -> None:
@@ -315,7 +392,8 @@ def _path_row(self: MainWindow, edit: Any, callback: Any, kind: str) -> Any:
     layout.setContentsMargins(0, 0, 0, 0)
     browse = QPushButton("参照…")
     browse.clicked.connect(callback)
-    preview = QPushButton("確認")
+    edit.setAcceptDrops(False)  # Route file drops to the window, including pairs.
+    preview = QPushButton("画像を表示")
     preview.clicked.connect(lambda: self.preview(edit, kind))
     layout.addWidget(edit, 1)
     layout.addWidget(browse)

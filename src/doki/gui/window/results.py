@@ -29,7 +29,7 @@ from doki.analysis.visualization import detection_overlay
 from doki.cli import AnalysisOutput
 from doki.gui.helpers import outer_volume
 from doki.gui.profile_editor import ProfileEditorDialog
-from doki.gui.window.export import choose_export_path
+from doki.gui.window.export import choose_export_path, confirm_overwrite
 
 if TYPE_CHECKING:
     from doki.gui.window.main import MainWindow
@@ -187,7 +187,7 @@ def save_result_as(self: MainWindow) -> None:
         return
     suggested = output.params.json_out
     if suggested is None or suggested.suffix.lower() != ".json":
-        suggested = output.params.input_path.with_suffix(".json")
+        suggested = output.params.input_path.with_name(output.params.input_path.name + ".json")
     path = choose_export_path(self, "計算結果を JSON で保存", suggested)
     if path is None:
         return
@@ -212,7 +212,12 @@ def _refresh_result(self: MainWindow) -> None:
     result = output.result
     path = Path(str(result["input"]))
     save_error = None
-    if output.params.json_out:
+    json_skipped = False
+    if output.params.json_out is not None:
+        json_skipped = not confirm_overwrite(self, output.params.json_out, path)
+        if self.current_analysis is not output:
+            return
+    if output.params.json_out and not json_skipped:
         try:
             validate_output_paths(output.params, self._current_scale_path())
             write_result_json(output.params.json_out, result)
@@ -260,15 +265,22 @@ def _refresh_result(self: MainWindow) -> None:
             _preview_pixmap(output),
             output.params.input_path.name,
         )
+    mode = self.profile_mode.itemText(self.profile_mode.findData(output.section_mode))
     log = [
         f"\u5bfe\u8c61\u30d5\u30a1\u30a4\u30eb: {path.name}",
-        f"\u65ad\u9762\u30e2\u30fc\u30c9: {output.section_mode}",
-        "\u8f2a\u90ed\u30fb\u56de\u8ee2\u8ef8\u306e\u691c\u51fa\u306f\u6b63\u5e38\u306b\u5b8c\u4e86\u3057\u307e\u3057\u305f\u3002",
+        f"断面モード: {mode or output.section_mode}",
     ]
+    self.warning_label.setVisible(bool(output.warnings))
+    self.warning_label.clear()
     if output.warnings:
+        self.warning_label.setText("【警告】" + "\n".join(output.warnings))
         log += ["", "\u3010\u6ce8\u610f\u30fb\u8b66\u544a\u3011"] + [
             f"\u30fb{item}" for item in output.warnings
         ]
+    else:
+        log.append("輪郭・回転軸の検出は正常に完了しました。")
+    if json_skipped:
+        log.append("JSON の上書きを中止しました。")
     if save_error:
         log.extend(["", "【JSON 未保存】", save_error])
     self.log.setPlainText("\n".join(log))
@@ -393,6 +405,7 @@ def edit_profiles(self: MainWindow) -> None:
     # Reflect the accepted edit without discarding the result we just recomputed.
     with QSignalBlocker(self.axis_edit):
         self.axis_edit.setText(f"{corrected_axis_x:.2f}")
+    self._update_advanced_title()
     cast(dict[str, Any], output.result).update(
         cast(dict[str, Any], recomputed),
         axis_x_px=corrected_axis_x,
@@ -406,7 +419,14 @@ def edit_profiles(self: MainWindow) -> None:
     for warning in [*corrected_profiles.warnings, correction_warning]:
         if warning not in output.warnings:
             output.warnings.append(warning)
+    debug_skipped = False
     if output.params.debug_dir:
+        debug_skipped = not confirm_overwrite(
+            self, output.params.debug_dir, output.params.input_path, debug=True
+        )
+        if self.current_analysis is not output:
+            return
+    if output.params.debug_dir and not debug_skipped:
         try:
             validate_output_paths(output.params, self._current_scale_path())
             visualize(
@@ -424,6 +444,10 @@ def edit_profiles(self: MainWindow) -> None:
                 str(exc),
             )
     self._refresh_result()
+    if self.current_analysis is not output:
+        return
+    if debug_skipped:
+        self.log.appendPlainText("デバッグ画像の上書きを中止しました。")
     if self.history:
         self.history[-1] = self._history_row(
             output.result, Path(str(output.result["input"]))

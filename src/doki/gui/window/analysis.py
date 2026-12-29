@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,6 +14,7 @@ from doki.analysis.core import parse_crop, parse_points
 from doki.analysis.pipeline import validate_output_paths
 from doki.analysis.visualization import DEBUG_FILENAMES
 from doki.cli import AnalysisParams
+from doki.gui.window.export import confirm_overwrite
 from doki.gui.workers import (
     AnalysisFinished,
     AnalysisWorker,
@@ -63,10 +63,7 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
         points_text = self.points_edit.text().strip()
         if not points_text:
             raise ValueError("2点座標を入力してください。")
-        try:
-            scale_points = parse_points(points_text)
-        except argparse.ArgumentTypeError as exc:
-            raise ValueError(str(exc)) from exc
+        scale_points = parse_points(points_text)
         scale_bar_mm = self._optional_float(self.known_mm_edit.text(), "実寸")
         if scale_bar_mm is None:
             raise ValueError("実寸 (mm) を入力してください。")
@@ -76,11 +73,10 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
             raise ValueError("器高 (mm) を入力してください。")
 
     crop_text = self.crop_edit.text().strip()
-    try:
-        crop = parse_crop(crop_text) if crop_text else None
-    except argparse.ArgumentTypeError as exc:
-        raise ValueError(str(exc)) from exc
-    debug_text = self.debug_edit.text().strip()
+    crop = parse_crop(crop_text) if crop_text else None
+    debug_text = self.debug_edit.text().strip() if self.debug_enabled.isChecked() else ""
+    if self.debug_enabled.isChecked() and not debug_text:
+        raise ValueError("デバッグ出力先を入力してください。")
     json_text = self.json_edit.text().strip()
     params = AnalysisParams(
         input_path=Path(image),
@@ -93,7 +89,7 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
         crop=crop,
         liquid_level_y=self._optional_float(self.liquid_edit.text(), "液面 y"),
         closing_kernel=self.kernel_spin.value(),
-        profile_mode=self.profile_mode.currentText(),
+        profile_mode=self.profile_mode.currentData(),
         min_component_area=self.area_spin.value(),
         smooth_window=smooth_window,
         adaptive_threshold=self.adaptive.isChecked(),
@@ -105,14 +101,37 @@ def _analysis_params(self: MainWindow) -> AnalysisParams:
     return params
 
 
+def _confirm_pixels(self: MainWindow) -> bool:
+    dialog = QMessageBox(self)
+    dialog.setWindowTitle("スケール未指定")
+    dialog.setIcon(QMessageBox.Icon.Question)
+    dialog.setText("スケールが未指定です。長さは px、体積は px³ で計算します。")
+    proceed = dialog.addButton("pxのまま計算", QMessageBox.ButtonRole.AcceptRole)
+    cancel = dialog.addButton("スケールを設定する", QMessageBox.ButtonRole.RejectRole)
+    dialog.setDefaultButton(cancel)
+    dialog.exec()
+    accepted = dialog.clickedButton() is proceed
+    dialog.deleteLater()
+    if not accepted:
+        self.scale_mode.setFocus()
+    return accepted
+
+
 def calculate(self: MainWindow) -> None:
     if self.worker_thread is not None:
         self.log.appendPlainText("現在の画像解析が終わるまでお待ちください。")
         return
     try:
+        self._confirm_image()
         params = self._analysis_params()
     except ValueError as exc:
         QMessageBox.warning(self, "入力を確認してください", str(exc))
+        return
+    generation = self.analysis_generation
+    if self.scale_mode.currentIndex() == 0 and not _confirm_pixels(self):
+        return
+    if generation != self.analysis_generation:
+        self.log.appendPlainText("入力が変更されたため、もう一度計算してください。")
         return
     self.analysis_generation += 1
     generation = self.analysis_generation
@@ -177,11 +196,19 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
         self._enable_result_actions(same_retained_image)
         self.log.appendPlainText("入力が変更されたため、古い解析結果を破棄しました。再計算してください。")
         return
+    debug_skipped = False
     if payload.staged_debug is not None:
         try:
             with payload.staged_debug as directory:
                 target = output.params.debug_dir
                 if target is not None:
+                    debug_skipped = not confirm_overwrite(
+                        self, target, output.params.input_path, debug=True
+                    )
+                    if generation != self.analysis_generation:
+                        self.log.appendPlainText("入力が変更されたため、古い解析結果を破棄しました。")
+                        return
+                if target is not None and not debug_skipped:
                     validate_output_paths(output.params, self._current_scale_path())
                     for name in DEBUG_FILENAMES:
                         staged = Path(directory) / name
@@ -192,6 +219,10 @@ def _analysis_finished(self: MainWindow, payload: AnalysisFinished) -> None:
             return
     self.current_analysis = output
     self._refresh_result()
+    if self.current_analysis is not output:
+        return
+    if debug_skipped:
+        self.log.appendPlainText("デバッグ画像の上書きを中止しました。")
     if self.preview_checkbox.isChecked() and self.preview_dialog is None:
         self._show_analysis_preview()
     result = self.current_analysis.result

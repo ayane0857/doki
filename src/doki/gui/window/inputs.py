@@ -47,13 +47,55 @@ def _update_scale_fields(self: MainWindow, mode: str) -> None:
     self.scale_form.setRowVisible(self.height_edit, mode == "器高から換算")
 
 
+def _default_debug_path(self: MainWindow) -> str:
+    path = self._confirmed_image
+    return str(path.parent / "debug_out" / path.name) if path else ""
+
+
+def _confirm_image(self: MainWindow, *, preserve_scale: bool = False) -> None:
+    """Commit an image selection only after typing, browsing or classification ends."""
+    text = self.image_edit.text().strip().strip('"')
+    if not text:
+        return
+    path = Path(text)
+    previous = self._confirmed_image
+    if previous is not None and self._same_path(previous, path):
+        return
+    self._confirmed_image = path
+    self.debug_edit.setText(self._default_debug_path())
+    self.json_edit.setPlaceholderText(f"空欄なら保存しません（例：{path.name}.json）")
+    if previous is None:
+        return
+    for field in (self.axis_edit, self.crop_edit, self.liquid_edit, self.json_edit):
+        field.clear()
+    # Candidates and confirmed endpoints belong to the old image, even if the
+    # numeric calibration is carried over. Discard any outstanding OCR as well.
+    self.scale_generation += 1
+    self.scale_image_edit.clear()
+    self.scale_labels = []
+    self.scale_bars = []
+    self.scale_detection_path = None
+    self.scale_applied_path = None
+    self.scale_applied_bar = None
+    self.scale_applied_label = None
+    self.scale_applied_points = None
+    self._show_scale_notice("")
+    if not self.keep_scale.isChecked() and not preserve_scale:
+        self.scale_mode.setCurrentIndex(0)
+        for field in (
+            self.direct_edit, self.bar_px_edit, self.points_edit, self.known_mm_edit,
+            self.height_edit,
+        ):
+            field.clear()
+
+
 def browse_image(self: MainWindow) -> None:
     path, _ = QFileDialog.getOpenFileName(
         self, "土器実測図を選択", "", IMAGE_FILTERS
     )
     if path:
         self.image_edit.setText(path)
-        self.debug_edit.setText(str(Path(path).parent / "debug_out"))
+        self._confirm_image()
 
 
 def browse_scale(self: MainWindow) -> None:
@@ -92,6 +134,7 @@ def dropEvent(self: MainWindow, event: Any) -> None:
     ]
     if len(paths) == 1:
         self.image_edit.setText(str(paths[0]))
+        self._confirm_image()
     elif len(paths) >= 2:
         self._start_pair_worker((paths[0], paths[1]))
 
@@ -115,6 +158,7 @@ def _clear_background_worker(self: MainWindow, kind: str) -> None:
 
 def _analysis_settings_changed(self: MainWindow) -> None:
     """Discard pending results and detach the active result from changed inputs."""
+    self._update_advanced_title()
     self.analysis_generation += 1
     if self.current_analysis is None:
         return
@@ -124,6 +168,8 @@ def _analysis_settings_changed(self: MainWindow) -> None:
     self.capacity_label.setText("—")
     self.wall_label.setText("—")
     self.details_label.clear()
+    self.warning_label.clear()
+    self.warning_label.hide()
     self.log.clear()
     if self.preview_dialog is not None:
         self.preview_dialog.close()
@@ -137,6 +183,7 @@ def _analysis_input_changed(self: MainWindow, _text: str) -> None:
 
 
 def _scale_input_changed(self: MainWindow, _text: str) -> None:
+    self._show_scale_notice("")
     self._analysis_settings_changed()
     self.scale_generation += 1
     self.pair_generation += 1
@@ -175,9 +222,13 @@ def _pair_finished(self: MainWindow, payload: PairFinished) -> None:
         self.log.appendPlainText("画像が変更されたため、古い判別結果を破棄しました。")
         return
     pottery, scale, labels, bars = result
+    # Resetting old fields emits their change signals. Only edits made while
+    # the worker was running should prevent applying this pair's calibration.
+    auto_apply = self._auto_apply_pair_scale
     self.image_edit.setText(str(pottery))
+    self._confirm_image(preserve_scale=not auto_apply)
     self.scale_image_edit.setText(str(scale))
-    self._apply_scale_result(labels, bars, scale, auto_apply=self._auto_apply_pair_scale)
+    self._apply_scale_result(labels, bars, scale, auto_apply=auto_apply)
 
 
 def _pair_failed(self: MainWindow, payload: WorkerFailed) -> None:
@@ -186,6 +237,11 @@ def _pair_failed(self: MainWindow, payload: WorkerFailed) -> None:
         return
     self.log.appendPlainText(f"画像の判別に失敗しました: {message}")
     QMessageBox.warning(self, "画像の判別に失敗しました", message)
+
+
+def _show_scale_notice(self: MainWindow, message: str) -> None:
+    self.scale_notice.setText(message)
+    self.scale_notice.setVisible(bool(message))
 
 
 def auto_scale(self: MainWindow) -> None:
@@ -200,6 +256,7 @@ def auto_scale(self: MainWindow) -> None:
         return
     self.scale_generation += 1
     self._auto_apply_scale = True
+    self._show_scale_notice("")
     self.auto_scale_button.setEnabled(False)
     self.log.appendPlainText("目盛り画像を解析しています…")
     self._start_background_worker(ScaleWorker(path, self.scale_generation), "scale")
@@ -241,6 +298,7 @@ def _scale_failed(self: MainWindow, payload: WorkerFailed) -> None:
         )
         return
     self.log.appendPlainText(f"目盛りの解析に失敗しました: {message}")
+    self._show_scale_notice("目盛りの解析に失敗しました。画像を確認して手動で設定してください。")
     QMessageBox.warning(self, "目盛りの解析に失敗しました", message)
 
 
@@ -256,12 +314,16 @@ def _apply_scale_result(
     self.scale_bars = bars
     self.scale_detection_path = path.resolve()
     if not auto_apply:
+        self._show_scale_notice("手入力を優先し、検出した目盛りは自動適用しませんでした。")
         self.log.appendPlainText(
             "解析中に変更したスケール設定を維持しました。"
             "検出結果は「目盛りを確認・手動修正…」で確認できます。"
         )
         return
     match = find_confident_scale_match(labels, bars)
+    self._show_scale_notice(
+        "" if match else "目盛りを自動設定できませんでした。「目盛りを確認・手動修正…」で線と実寸を確認してください。"
+    )
     label = labels[0] if labels else None
     bar = bars[0] if bars else None
     if match is not None:
@@ -401,6 +463,7 @@ def measure_scale(self: MainWindow) -> None:
         self.direct_edit.setText(f"{mm_per_px:.10g}")
         self.bar_px_edit.setText(f"{line_pixels:.2f}")
         self.scale_mode.setCurrentText("mm/px を直接指定")
+        self._show_scale_notice("")
         self.log.appendPlainText(
             f"手動確認したスケールを設定しました: {mm_per_px:.6g} mm/px"
         )
