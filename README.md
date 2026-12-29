@@ -73,6 +73,12 @@ python -m pip install -r requirements-dev.txt
 
 主なライブラリはバージョンを固定しています。利用版は NumPy 2.5.4、OpenCV 5.0.0.93、scikit-image 0.26.0、SciPy 1.18.1、Matplotlib 3.11.2 です。
 
+[Pillow の ImageMath に関するセキュリティ修正](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08)を取り込むため、13.1.0 の正式公開までは、上記の手順で Pillow 公式の開発版をインストールします。この期間は `pip install .` だけでは依存関係を解決できないため、先に `requirements.txt` をインストールしてください。すでに開発版を使っている場合は、同じ版番号の古いビルドが残らないよう、次のコマンドで Pillow を入れ直してください。
+
+```powershell
+python -m pip install --no-cache-dir --force-reinstall --no-deps -c requirements.txt pillow
+```
+
 ## Windows EXE の作成
 
 Windows では `build\build_exe.bat` でCLI版・GUI版と配布用ペイロードを作成し、`build\build.ps1` で `build\dist\PotteryVolume-Setup.exe` をビルドします。セットアップとビルド手順は [README_BUILD.md](./README_BUILD.md) を参照してください。
