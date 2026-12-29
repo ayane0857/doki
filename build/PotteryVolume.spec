@@ -24,7 +24,8 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['pytest'],
+    # DOSSOK does not use Pillow's expression engine (GHSA-rr9w-vmjp-9cg9).
+    excludes=['pytest', 'PIL.ImageMath', 'PIL._imagingmath'],
     noarchive=False,
     optimize=0,
 )

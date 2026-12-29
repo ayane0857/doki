@@ -77,7 +77,8 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['pytest', 'tkinter', *unused_qt_modules],
+    # DOSSOK does not use Pillow's expression engine (GHSA-rr9w-vmjp-9cg9).
+    excludes=['pytest', 'tkinter', 'PIL.ImageMath', 'PIL._imagingmath', *unused_qt_modules],
     noarchive=False,
     optimize=0,
 )

@@ -32,6 +32,29 @@ def test_startup_imports(module: str, forbidden: tuple[str, ...]) -> None:
     """)
 
 
+def test_batch_analysis_and_debug_images_work_without_pillow_imagemath(tmp_path):
+    """Exercise the PNG metadata and plot paths with the packaged module exclusions."""
+    image = Path(__file__).parent / "fixtures/pottery_image.png"
+    _run_python(f"""
+        import sys
+        from pathlib import Path
+
+        sys.modules["PIL.ImageMath"] = None
+        sys.modules["PIL._imagingmath"] = None
+        from PIL import Image
+        from doki.cli import main
+
+        directory = Path({str(tmp_path)!r})
+        png = directory / "transparent.png"
+        with Image.open({str(image)!r}) as original:
+            rgba = original.convert("RGBA")
+            rgba.putpixel((0, 0), (0, 0, 0, 0))
+            rgba.save(png)
+        assert main([str(png), "--debug-dir", str(directory)]) == 0
+        assert (directory / "profiles.png").is_file()
+    """)
+
+
 def test_lazy_gui_reexports() -> None:
     _run_python("""
         from doki.gui.app import GUIArgumentParser
