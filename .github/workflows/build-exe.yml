@@ -19,8 +19,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}${{ inputs.artifacts_only && '-artifacts' || '' }}
-  # タグ(公開ビルド)は途中キャンセルしない
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  # master とタグの公開中に後続の push で処理を中断しない。
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || inputs.artifacts_only == true }}
 
 jobs:
   test:
@@ -40,7 +40,7 @@ jobs:
       PYTHONFAULTHANDLER: "1"
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Qt runtime libraries
         run: |
@@ -48,7 +48,7 @@ jobs:
           sudo apt-get install --no-install-recommends -y \
             libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -61,9 +61,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           cache: pip
@@ -83,9 +83,9 @@ jobs:
       setup-sha256: ${{ steps.prepare-payload.outputs.setup-sha256 }}
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
           cache: pip
@@ -121,7 +121,7 @@ jobs:
         run: Copy-Item build/PotteryVolume-GUI-Windows.zip build/dist/
 
       - name: Upload installer artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: PotteryVolume-Setup
           path: |
@@ -154,7 +154,7 @@ jobs:
 
       - name: Transfer Windows release files
         if: steps.prepare-payload.outcome == 'success'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-release-files
           path: |
@@ -176,16 +176,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
 
       # Reuse the exact onedir tree produced by build, including hidden files.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ needs.build.outputs.setup-sha256 != '' && 'windows-release-files' || 'PotteryVolume-Setup' }}
           path: build/msix-input
@@ -220,7 +220,7 @@ jobs:
           MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
         run: ./build/build_msix.ps1
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: DOSSOK-Store-MSIX-unsigned
           path: |
@@ -236,9 +236,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
+      contents: read
       id-token: write
     steps:
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/requirements-sign.txt
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
 
@@ -249,12 +256,12 @@ jobs:
           set -euo pipefail
           [[ "$SETUP_SHA256" =~ ^[0-9a-f]{64}$ ]]
           printf '%s  PotteryVolume-Setup.exe\n' "$SETUP_SHA256" > PotteryVolume-Setup.exe.sha256
-          python -m pip install --only-binary=:all: sigstore==4.6.0
+          python -m pip install --only-binary=:all: --require-hashes -r .github/requirements-sign.txt
           python -m sigstore sign PotteryVolume-Setup.exe.sha256
           python -m sigstore verify github --offline --sha "$GITHUB_SHA" \
             --cert-identity "https://github.com/$GITHUB_WORKFLOW_REF" PotteryVolume-Setup.exe.sha256
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-setup-checksum
           path: |
@@ -265,18 +272,23 @@ jobs:
 
   publish:
     needs: [build, sign]
+    # master と各バージョンの公開を直列化し、待機中の公開も置き換えない。
+    concurrency:
+      group: dossok-release
+      cancel-in-progress: false
+      queue: max
     if: "!inputs.artifacts_only && github.event_name != 'pull_request' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v'))"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: windows-release-files
           path: build
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed-setup-checksum
           path: build/dist
