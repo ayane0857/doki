@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import sys
 from io import StringIO
 from pathlib import Path
@@ -54,17 +55,65 @@ HISTORY_HEADERS = (
 )
 
 
+def _history_path() -> Path:
+    directory = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation)
+    if not directory:
+        raise OSError("履歴の保存フォルダーを取得できません。")
+    return Path(directory) / "history.json"
+
+
+def _write_file(path: Path, data: bytes) -> None:
+    output = QSaveFile(str(path))
+    if not output.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise OSError(output.errorString())
+    if output.write(data) != len(data):
+        error = output.errorString()
+        output.cancelWriting()
+        raise OSError(error)
+    if not output.commit():
+        raise OSError(output.errorString())
+
+
+def _load_history(self: MainWindow) -> None:
+    try:
+        data = json.loads(_history_path().read_text(encoding="utf-8"))
+        if not isinstance(data, list) or not all(
+            isinstance(row, dict)
+            and row.keys() == set(HISTORY_HEADERS)
+            and all(isinstance(value, str) for value in row.values())
+            for row in data
+        ):
+            raise ValueError("保存形式が正しくありません。")
+        self.history = data
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError, RecursionError) as exc:
+        self.log.appendPlainText(f"測定履歴を読み込めないため、空の履歴で開始します。{exc}")
+
+
+def _save_history(self: MainWindow) -> None:
+    try:
+        path = _history_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_file(path, json.dumps(self.history, ensure_ascii=False).encode("utf-8"))
+    except (OSError, ValueError) as exc:
+        self.log.appendPlainText(f"測定履歴を保存できませんでした。{exc}")
+
+
 class HistoryTable(QTableWidget):
     """Spreadsheet-like history grid with copy and cell-clearing support."""
 
     copied = Signal(str)
     saved = Signal(str)
+    changed = Signal()
+    undo_available = Signal(bool)
 
     def __init__(
         self, records: list[dict[str, str]], parent: QWidget | None = None
     ) -> None:
         super().__init__(0, len(HISTORY_HEADERS), parent)
         self._records = records
+        self._undo: list[list[tuple[int, int, str]]] = []
         self.setHorizontalHeaderLabels(list(HISTORY_HEADERS))
         self.append_new_records()
         self.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -121,16 +170,7 @@ class HistoryTable(QTableWidget):
         writer.writerow(HISTORY_HEADERS)
         for row in range(self.rowCount()):
             writer.writerow(self._cell(row, col) for col in range(self.columnCount()))
-        data = buffer.getvalue().encode("utf-8-sig")
-        output = QSaveFile(str(path))
-        if not output.open(QIODevice.OpenModeFlag.WriteOnly):
-            raise OSError(output.errorString())
-        if output.write(data) != len(data):
-            error = output.errorString()
-            output.cancelWriting()
-            raise OSError(error)
-        if not output.commit():
-            raise OSError(output.errorString())
+        _write_file(path, buffer.getvalue().encode("utf-8-sig"))
 
     def save_csv(self) -> None:
         documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
@@ -154,17 +194,40 @@ class HistoryTable(QTableWidget):
             f"{row_count}行をコピーしました。Excelにそのまま貼り付けできます。"
         )
 
+    def _set_cell(self, row: int, col: int, value: str) -> None:
+        item = self.item(row, col)
+        if item is not None:
+            item.setText(value)
+        self._records[row][HISTORY_HEADERS[col]] = value
+
+    def undo_clear(self) -> None:
+        if not self._undo:
+            return
+        for row, col, value in self._undo.pop():
+            self._set_cell(row, col, value)
+        self.undo_available.emit(bool(self._undo))
+        self.changed.emit()
+
     def keyPressEvent(self, event: Any) -> None:
         if event.matches(QKeySequence.StandardKey.Copy):
             self.copy_selection()
             event.accept()
             return
+        if event.matches(QKeySequence.StandardKey.Undo):
+            self.undo_clear()
+            event.accept()
+            return
         if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
-            for index in self.selectedIndexes():
-                item = self.item(index.row(), index.column())
-                if item is not None:
-                    item.setText("")
-                self._records[index.row()][HISTORY_HEADERS[index.column()]] = ""
+            cells = [
+                (item.row(), item.column(), item.text())
+                for item in self.selectedItems() if item.text()
+            ]
+            if cells:
+                self._undo.append(cells)
+                for row, col, _ in cells:
+                    self._set_cell(row, col, "")
+                self.undo_available.emit(True)
+                self.changed.emit()
             event.accept()
             return
         super().keyPressEvent(event)
@@ -227,7 +290,7 @@ def show_history(self: MainWindow) -> None:
     layout = QVBoxLayout(dialog)
     hint = QLabel(
         "セルをドラッグ・Shift/Ctrl+クリックで選択し、Ctrl+C でコピーできます。"
-        "Delete/Backspace で選択セルの内容を消去できます。"
+        "Delete/Backspace で選択セルを消去し、Ctrl+Z で元に戻せます。"
         "列見出し・行番号のクリックで列・行ごと選択、右クリックで見出し付きコピー。"
     )
     if not self.history:
@@ -239,11 +302,17 @@ def show_history(self: MainWindow) -> None:
     table = HistoryTable(self.history)
     table.copied.connect(hint.setText)
     table.saved.connect(hint.setText)
+    table.changed.connect(self._save_history)
     layout.addWidget(table, 1)
     footer = QHBoxLayout()
     count = QLabel(f"全{table.rowCount():,}件" if self.history else "まだ測定していません。")
     footer.addWidget(count)
     footer.addStretch(1)
+    undo = QPushButton("消去を元に戻す (Ctrl+Z)")
+    undo.setEnabled(False)
+    undo.clicked.connect(table.undo_clear)
+    table.undo_available.connect(undo.setEnabled)
+    footer.addWidget(undo)
     save = QPushButton("CSV に保存…")
     save.setToolTip("選択範囲にかかわらず、見出しとすべての測定結果を保存します。")
     save.setEnabled(bool(self.history))

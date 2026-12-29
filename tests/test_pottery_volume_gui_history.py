@@ -61,6 +61,66 @@ def test_history_csv_saves_all_rows_with_units_and_preserves_cleared_cells(tmp_p
     assert table.selection_tsv(with_header=True) == before
 
 
+def test_history_undo_restores_whole_selection_and_records(table):
+    table.selectAll()
+    before = table.selection_tsv()
+    QTest.keyClick(table, Qt.Key.Key_Backspace)
+    assert table._records[0]["器高"] == ""
+    QTest.keyClick(table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+    QTest.keyRelease(table, Qt.Key.Key_Control)
+    assert table.selection_tsv() == before
+    assert table._records[0]["器高"] == "45.25"
+    assert table._records[1]["内腔容量"] == "987.65"
+
+
+def test_history_survives_restart_clear_and_undo(qt_app, monkeypatch):
+    from doki.cli import analyze_detailed
+    from doki.gui.workers import AnalysisFinished
+
+    image = Path(__file__).parent / "fixtures/pottery_image.png"
+    window = MainWindow(image)
+    output = analyze_detailed(window._analysis_params())
+    window._analysis_finished(AnalysisFinished(window.analysis_generation, output))
+    saved = window.history[0].copy()
+    window.close()
+    window.deleteLater()
+
+    def inspect(dialog):
+        table = dialog.findChild(HistoryTable)
+        table.setCurrentCell(0, 1)
+        QTest.keyClick(table, Qt.Key.Key_Delete)
+        assert read_history()[0]["器高"] == ""
+        QTest.keyClick(table, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        QTest.keyRelease(table, Qt.Key.Key_Control)
+        assert read_history() == [saved]
+
+    def read_history():
+        reopened = MainWindow(None)
+        reopened.deleteLater()
+        return reopened.history
+
+    monkeypatch.setattr(QDialog, "exec", inspect)
+    restored = MainWindow(None)
+    try:
+        assert restored.history == [saved]
+        restored.show_history()
+    finally:
+        restored.deleteLater()
+
+
+@pytest.mark.parametrize("data", [b"{", b"null", b'[{"bad":3}]', b"\xff"])
+def test_corrupt_history_does_not_prevent_startup(qt_app, isolate_measurement_history, data):
+    path = isolate_measurement_history
+    path.write_bytes(data)
+    window = MainWindow(None)
+    try:
+        assert window.history == []
+        assert "履歴" in window.log.toPlainText()
+        assert path.read_bytes() == data
+    finally:
+        window.deleteLater()
+
+
 @pytest.mark.parametrize("prefix", ["=", "+", "-", "@", "  =", "\t+"])
 def test_history_formula_protection_matches_tsv(tmp_path, table, prefix):
     table.item(0, 0).setText(prefix + "2+2.png")

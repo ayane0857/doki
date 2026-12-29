@@ -452,3 +452,4 @@ def edit_profiles(self: MainWindow) -> None:
         self.history[-1] = self._history_row(
             output.result, Path(str(output.result["input"]))
         )
+        self._save_history()

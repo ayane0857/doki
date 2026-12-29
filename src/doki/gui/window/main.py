@@ -140,6 +140,8 @@ class MainWindow(QMainWindow):
         self._build_file_menu()
         self._build_ui()
         self._build_view_menu()
+        self._load_history()
+        self.history_appended.connect(self._save_history)
         if initial:
             self.image_edit.setText(str(initial))
             self._confirm_image()
@@ -214,6 +216,8 @@ class MainWindow(QMainWindow):
     edit_profiles = _results.edit_profiles
 
     _history_row = _history._history_row
+    _load_history = _history._load_history
+    _save_history = _history._save_history
     show_history = _history.show_history
     show_license = _history.show_license
 
